@@ -352,6 +352,9 @@ function resetFiltersAndBrush() {
   d3.select("#filter-mult").property("value", "all");
   d3.select("#filter-games").property("value", "all");
   d3.select("#scatter-x-axis").property("value", "games");
+  if (!d3.select("#scatter-y-scale").empty()) {
+    d3.select("#scatter-y-scale").property("value", "symlog");
+  }
 
   filteredPlayers = [...DATA.playersRaw];
   currentBrushSelection = null;
@@ -370,35 +373,130 @@ function drawScatter() {
   container.html("");
 
   let width = 500;
-  let height = 330;
-  let margin = { top: 20, right: 20, bottom: 42, left: 65 };
+  let height = 360;
+  let margin = { top: 25, right: 25, bottom: 42, left: 68 };
 
   let svg = container.append("svg")
     .attr("viewBox", [0, 0, width, height]);
 
-  let xMetric = d3.select("#scatter-x-axis").property("value") || "games";
+  let xMetric = d3.select("#scatter-x-axis").empty() ? "games" : d3.select("#scatter-x-axis").property("value");
+  let yScaleType = d3.select("#scatter-y-scale").empty() ? "symlog" : d3.select("#scatter-y-scale").property("value");
+  
   let dataset = filteredPlayers.length ? filteredPlayers : DATA.playersRaw;
+  let plotData = dataset;
 
-  let xMax = d3.max(dataset, d => d[xMetric]) || 10;
+  // Se o utilizador optar por ocultar o outlier extremo (+3.18M bits)
+  if (yScaleType === "linear-no-outlier") {
+    plotData = dataset.filter(d => d.balance < 2000000);
+  }
+
+  let xMax = d3.max(plotData, d => d[xMetric]) || 10;
   let x = d3.scaleLinear()
     .domain([0, xMax * 1.08])
     .range([margin.left, width - margin.right]);
 
-  let yMin = d3.min(dataset, d => d.balance) || -100;
-  let yMax = d3.max(dataset, d => d.balance) || 100;
-  let y = d3.scaleLinear()
-    .domain([yMin * 1.15, yMax * 1.15])
-    .range([height - margin.bottom, margin.top]);
+  let yMin = d3.min(plotData, d => d.balance) || -100;
+  let yMax = d3.max(plotData, d => d.balance) || 100;
 
-  // Linha de Saldo Neutro (0)
+  let y;
+  let yAxisGenerator;
+
+  if (yScaleType === "symlog") {
+    // Escala Simétrica: posiciona o 0 exatamente no meio do gráfico!
+    let absMax = Math.max(Math.abs(yMin), Math.abs(yMax));
+    y = d3.scaleSymlog()
+      .constant(3000)
+      .domain([-absMax * 1.06, absMax * 1.06])
+      .range([height - margin.bottom, margin.top]);
+
+    let candidateTicks = [
+      -3000000, -1000000, -300000, -100000, -30000, -10000,
+      0,
+      10000, 30000, 100000, 300000, 1000000, 3000000
+    ];
+    let activeTicks = candidateTicks.filter(t => t >= -absMax * 1.06 && t <= absMax * 1.06);
+    if (!activeTicks.includes(0)) activeTicks.push(0);
+    activeTicks.sort((a, b) => a - b);
+
+    yAxisGenerator = d3.axisLeft(y)
+      .tickValues(activeTicks)
+      .tickFormat(d => (d === 0 ? "0 b" : (d > 0 ? "+" : "") + d3.format("~s")(d) + " b"))
+      .tickSize(0)
+      .tickPadding(8);
+  } else {
+    // Escala Linear (normal ou sem outlier)
+    let minB = Math.min(0, yMin);
+    let maxB = Math.max(0, yMax);
+    y = d3.scaleLinear()
+      .domain([minB * 1.15, maxB * 1.15])
+      .range([height - margin.bottom, margin.top]);
+
+    yAxisGenerator = d3.axisLeft(y)
+      .ticks(6)
+      .tickFormat(d => (d === 0 ? "0 b" : (d > 0 ? "+" : "") + d3.format("~s")(d) + " b"))
+      .tickSize(0)
+      .tickPadding(8);
+  }
+
+  let zeroY = y(0);
+
+  // Fundo subtil: Zona de Ganho (verde suave)
+  if (zeroY > margin.top) {
+    svg.append("rect")
+      .attr("x", margin.left)
+      .attr("y", margin.top)
+      .attr("width", width - margin.left - margin.right)
+      .attr("height", Math.max(0, zeroY - margin.top))
+      .attr("fill", "rgba(46, 125, 50, 0.035)");
+
+    svg.append("text")
+      .attr("x", width - margin.right - 8)
+      .attr("y", margin.top + 13)
+      .attr("text-anchor", "end")
+      .attr("font-size", "10px")
+      .attr("font-weight", "600")
+      .attr("fill", "#2e7d32")
+      .attr("opacity", 0.65)
+      .text("▲ ZONA DE GANHO (+)");
+  }
+
+  // Fundo subtil: Zona de Prejuízo (vermelho suave)
+  if (zeroY < height - margin.bottom) {
+    svg.append("rect")
+      .attr("x", margin.left)
+      .attr("y", zeroY)
+      .attr("width", width - margin.left - margin.right)
+      .attr("height", Math.max(0, (height - margin.bottom) - zeroY))
+      .attr("fill", "rgba(217, 56, 41, 0.045)");
+
+    svg.append("text")
+      .attr("x", width - margin.right - 8)
+      .attr("y", height - margin.bottom - 8)
+      .attr("text-anchor", "end")
+      .attr("font-size", "10px")
+      .attr("font-weight", "600")
+      .attr("fill", "#d93829")
+      .attr("opacity", 0.65)
+      .text("▼ ZONA DE PREJUÍZO (-)");
+  }
+
+  // Linha de Saldo Neutro (0) bem nítida e visível
   svg.append("line")
     .attr("x1", margin.left)
     .attr("x2", width - margin.right)
-    .attr("y1", y(0))
-    .attr("y2", y(0))
-    .attr("stroke", "#9ca3af")
-    .attr("stroke-dasharray", "4,4")
-    .attr("stroke-width", 1.2);
+    .attr("y1", zeroY)
+    .attr("y2", zeroY)
+    .attr("stroke", "#444444")
+    .attr("stroke-dasharray", "4,3")
+    .attr("stroke-width", 1.4);
+
+  svg.append("text")
+    .attr("x", margin.left + 6)
+    .attr("y", zeroY - 4)
+    .attr("font-size", "10px")
+    .attr("font-weight", "700")
+    .attr("fill", "#444444")
+    .text("0 bits (Ponto Neutro)");
 
   // Eixo X
   let xAxis = d3.axisBottom(x).ticks(5).tickSize(0).tickPadding(8);
@@ -417,14 +515,14 @@ function drawScatter() {
     .attr("text-anchor", "middle")
     .attr("font-size", "11px")
     .attr("font-weight", "600")
-    .attr("fill", "#6b7280")
+    .attr("fill", "#666666")
     .text(xMetric === "games" ? "Número de Jogos Realizados (Frequência)" : "Dinheiro Total Apostado em Bits (Volume)");
 
   // Eixo Y
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", "translate(" + margin.left + ",0)")
-    .call(d3.axisLeft(y).ticks(5).tickFormat(d => d3.format("~s")(d) + " b").tickSize(0).tickPadding(8))
+    .call(yAxisGenerator)
     .call(g => g.select(".domain").remove());
 
   // Cores semânticas originais simples
@@ -436,16 +534,16 @@ function drawScatter() {
 
   // Círculos com raio dependente do valor apostado
   scatterDots = svg.selectAll("circle.dot")
-    .data(dataset)
+    .data(plotData)
     .join("circle")
       .attr("class", "dot")
       .attr("cx", d => x(d[xMetric]))
       .attr("cy", d => y(d.balance))
       .attr("r", d => Math.max(3.5, Math.min(10, Math.sqrt(d.totalBet) / 350)))
-      .attr("fill", d => colors[d.type] || "#718096")
-      .attr("opacity", 0.72)
+      .attr("fill", d => colors[d.type] || "#111111")
+      .attr("opacity", 0.75)
       .attr("stroke", "#ffffff")
-      .attr("stroke-width", 0.5)
+      .attr("stroke-width", 0.6)
       .on("mousemove", function(event, d) {
         showTooltip(
           "<strong>" + d.username + "</strong> (" + d.type + ")<br>" +
@@ -453,7 +551,7 @@ function drawScatter() {
           "Total Apostado: " + fmtNumber(Math.round(d.totalBet)) + " bits<br>" +
           "Saldo Líquido: <span style='color:" + (d.balance < 0 ? "#fca5a5" : "#86efac") + "; font-weight:700;'>" + fmtBits(d.balance) + "</span><br>" +
           "Taxa de Vitória: " + d.winRate.toFixed(1) + "%<br>" +
-          "<span style='font-size:10px; color:#cbd5e1;'>Clique para ver o perfil completo</span>",
+          "<span style='font-size:10px; color:#cccccc;'>Clique para ver o perfil completo</span>",
           event
         );
       })
@@ -468,8 +566,8 @@ function drawScatter() {
     .on("brush end", function(event) {
       let selection = event.selection;
       if (!selection) {
-        scatterDots.attr("opacity", 0.72).attr("r", d => Math.max(3.5, Math.min(10, Math.sqrt(d.totalBet) / 350)));
-        updateTable(dataset);
+        scatterDots.attr("opacity", 0.75).attr("r", d => Math.max(3.5, Math.min(10, Math.sqrt(d.totalBet) / 350)));
+        updateTable(plotData);
         return;
       }
 
