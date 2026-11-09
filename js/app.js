@@ -1,4 +1,3 @@
-let DATA = window.BUSTABIT_DATA;
 
 let fmtNumber = d3.format(",");
 let fmtBits = function(val) {
@@ -91,17 +90,25 @@ function drawCumulative() {
     .attr("viewBox", [0, 0, width, height]);
 
   let parseDate = d3.timeParse("%Y-%m-%d");
-  let series = DATA.periodsRaw.all.daily.map(d => ({
-    dt: parseDate(d.date),
-    cum: d.cum
-  }));
+  
+  let series = (DATA.periodsRaw.all.daily || [])
+    .map(d => ({
+      dt: parseDate(d.date),
+      cum: d.cum
+    }))
+    .filter(d => d.dt instanceof Date && !isNaN(d.dt) && !isNaN(d.cum));
+
+  if (!series.length) return;
 
   let x = d3.scaleTime()
     .domain(d3.extent(series, d => d.dt))
     .range([margin.left, width - margin.right]);
 
+  let minVal = Math.min(0, d3.min(series, d => d.cum) || 0);
+  let maxVal = Math.max(0, d3.max(series, d => d.cum) || 0);
+
   let y = d3.scaleLinear()
-    .domain([d3.min(series, d => d.cum) * 1.1, d3.max(series, d => d.cum) * 1.1])
+    .domain([minVal * 1.1, maxVal * 1.1])
     .range([height - margin.bottom, margin.top]);
 
   svg.append("line")
@@ -135,7 +142,6 @@ function drawCumulative() {
     .attr("stroke-width", 2)
     .attr("d", line);
 }
-
 let scatterDots;
 let currentPlayers = DATA.playersRaw;
 
@@ -329,12 +335,6 @@ function drawPlayerProfile(username) {
     .y(d => yLine(d.cum))
     .curve(d3.curveMonotoneX);
 
-  svg.append("path")
-    .datum(games)
-    .attr("fill", "none")
-    .attr("stroke", "#111111")
-    .attr("stroke-width", 2)
-    .attr("d", line);
 }
 
 function openProfile(username) {

@@ -15,7 +15,7 @@
     Pre-processed dataset bundle from Kaggle bustabit.csv (50,000 real bets).
     Provides window.BUSTABIT_DATA for seamless offline browser execution without CORS.
   -->
-  <script src="bustabit_data.js"></script>
+  <script src="js/openbust.js"></script>
 
   <style>
     /* =========================================================================
@@ -1434,7 +1434,6 @@
       deuteranopia: false
     };
 
-    let DATA = window.BUSTABIT_DATA || {};
 
     // Standard D3 Number & Currency Formatters
     let fmtBits = d3.format(",.0f");

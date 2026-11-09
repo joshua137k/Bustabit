@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bustabit · Versão Simples</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <div>
+        <h1>Bustabit · The House Always Wins</h1>
+        <div class="subtitle">Visualização de Informação · Universidade de Aveiro</div>
+        <div class="authors">Joshua Dourado (115799) & Alexandre Sousa (119030)</div>
+      </div>
+
+      <nav>
+        <button id="btn-tab-overview" class="active" onclick="showScreen('overview')">
+          <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+          1. Visão Global
+        </button>
+        <button id="btn-tab-players" onclick="showScreen('players')">
+          <svg viewBox="0 0 24 24"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><circle cx="17" cy="7" r="2.5"/><circle cx="7" cy="17" r="2.5"/></svg>
+          2. Comparação de Jogadores
+        </button>
+        <button id="btn-tab-profile" onclick="showScreen('profile')">
+          <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          3. Perfil do Jogador
+        </button>
+      </nav>
+    </header>
+
+    <!-- 1. VISÃO GLOBAL -->
+    <section id="screen-overview" class="screen active">
+      <div class="toolbar">
+        <span style="color: #666666; font-size: 13px;">
+          Perspetiva e análise da realidade matemática do Bustabit para familiares.
+        </span>
+        <button class="btn-reset" onclick="openGameModal()">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.04-.42 1.99-1.07 2.75z"/></svg>
+          Como Funciona o Jogo? (Explicação)
+        </button>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Taxa de Perda Geral</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('loss-rate')">ⓘ</button>
+          </div>
+          <div id="kpi-loss-rate" class="kpi-val text-loss">42.6%</div>
+          <div class="kpi-desc">Apostas em que o valor foi 100% perdido</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Percentagem de Ganho</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('win-rate')">ⓘ</button>
+          </div>
+          <div id="kpi-win-rate" class="kpi-val text-win">57.4%</div>
+          <div class="kpi-desc">Apostas ganhas (ganhos pequenos que mascaram perdas totais)</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Saldo dos Jogadores (Sem Baleias)</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('whale-balance')">ⓘ</button>
+          </div>
+          <div id="kpi-whale-balance" class="kpi-val text-loss">-1.29M bits</div>
+          <div class="kpi-desc">Excluindo apostas >50k, 99% perde dinheiro</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-box">
+          <div class="chart-title">Distribuição de Multiplicadores de Crash</div>
+          <div class="chart-desc">Percentagem de rondas em cada intervalo (fronteira aos 2x)</div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#111111;"></span> &lt; 2.00x (51.2% das rondas)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#bbbbbb;"></span> &ge; 2.00x</span>
+          </div>
+          <div id="vis-histogram"></div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-title">Saldo Acumulado ao Longo do Tempo</div>
+          <div class="chart-desc">Soma temporal dos resultados diários de jogo coletivo</div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-line" style="background:#111111;"></span> Saldo Líquido dos Jogadores</span>
+            <span class="legend-item"><span class="legend-line-dashed"></span> Linha de Equilíbrio (0 bits)</span>
+          </div>
+          <div id="vis-cumulative"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. JOGADORES & COMPARAÇÃO -->
+    <section id="screen-players" class="screen">
+      <!-- 4 KPIs de Resumo -->
+      <div class="kpi-row cols-4">
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Maior Perdedor</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('top-loser')">ⓘ</button>
+          </div>
+          <div id="kpi-top-loser-val" class="kpi-val text-loss">-1.46M bits</div>
+          <div id="kpi-top-loser-user" class="kpi-desc">Alexy (47 jogos)</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Maior Vencedor</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('top-winner')">ⓘ</button>
+          </div>
+          <div id="kpi-top-winner-val" class="kpi-val text-win">+3.18M bits</div>
+          <div id="kpi-top-winner-user" class="kpi-desc">allg1124 (101 jogos)</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Aposta Média</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('avg-bet')">ⓘ</button>
+          </div>
+          <div id="kpi-avg-bet-val" class="kpi-val">2,935 bits</div>
+          <div class="kpi-desc">Média arriscada por ronda</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Saldo Médio</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('avg-balance')">ⓘ</button>
+          </div>
+          <div id="kpi-avg-balance-val" class="kpi-val text-loss">-311 bits</div>
+          <div class="kpi-desc">Expectativa média por jogador</div>
+        </div>
+      </div>
+
+      <!-- Barra de Filtros -->
+      <div class="filter-bar">
+        <div>
+          <label for="filter-type">Tipo:</label>
+          <select id="filter-type" onchange="applyFilters()">
+            <option value="all">Todos os tipos</option>
+            <option value="Alto Risco">Alto Risco (>100k bits ou >50 jogos)</option>
+            <option value="Moderado">Moderado</option>
+            <option value="Ocasional">Ocasional (<10k bits e <10 jogos)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="filter-mult">Multiplicador:</label>
+          <select id="filter-mult" onchange="applyFilters()">
+            <option value="all">Todos</option>
+            <option value="< 2x">&lt; 2.0x (Conservador)</option>
+            <option value="2x - 5x">2.0x - 5.0x</option>
+            <option value="5x+">&ge; 5.0x (Arriscado)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="filter-games">Volume Jogos:</label>
+          <select id="filter-games" onchange="applyFilters()">
+            <option value="all">Todos</option>
+            <option value="1-10">1 a 10 jogos</option>
+            <option value="10-50">10 a 50 jogos</option>
+            <option value="50+">&gt; 50 jogos</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="scatter-x-axis">Eixo X:</label>
+          <select id="scatter-x-axis" onchange="drawScatter()">
+            <option value="games">Número de Jogos</option>
+            <option value="totalBet">Dinheiro Apostado (Bits)</option>
+          </select>
+        </div>
+
+        <button class="btn-reset" onclick="resetFiltersAndBrush()" style="margin-left:auto;">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          Limpar Seleção
+        </button>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-box">
+          <div class="chart-title">Jogos / Dinheiro vs. Saldo Líquido</div>
+          <div class="chart-desc">Arrasta o rato no gráfico para selecionar jogadores e filtrar a tabela.</div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#d93829;"></span> Alto Risco</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#111111;"></span> Moderado</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#888888;"></span> Ocasional</span>
+            <span class="legend-item"><span class="legend-line-dashed"></span> Linha 0 bits</span>
+          </div>
+          <div id="vis-scatter"></div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-title">Maiores Perdedores na Seleção</div>
+          <div id="table-count" class="chart-desc">A mostrar jogadores selecionados</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Jogador</th>
+                  <th>Tipo</th>
+                  <th class="num">Jogos</th>
+                  <th class="num">Apostado</th>
+                  <th class="num">Saldo (Bits)</th>
+                </tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparação Direta de 2 Jogadores -->
+      <div class="compare-box">
+        <div class="chart-title">Comparação Direta entre 2 Jogadores</div>
+        <div class="chart-desc">Confronte o número de jogos, dinheiro apostado, saldo e taxa de perseguição de perdas.</div>
+        
+        <div class="compare-selectors">
+          <div>
+            <label for="select-comp-1" style="font-weight:700; font-size:12px;">Jogador 1:</label>
+            <select id="select-comp-1" onchange="updateComparison()"></select>
+          </div>
+          <span class="compare-vs">vs</span>
+          <div>
+            <label for="select-comp-2" style="font-weight:700; font-size:12px;">Jogador 2:</label>
+            <select id="select-comp-2" onchange="updateComparison()"></select>
+          </div>
+        </div>
+
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Métrica</th>
+              <th id="comp-head-p1">Jogador 1</th>
+              <th id="comp-head-p2">Jogador 2</th>
+            </tr>
+          </thead>
+          <tbody id="compare-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. PERFIL DO JOGADOR -->
+    <section id="screen-profile" class="screen">
+      <div class="select-wrap">
+        <label for="select-player" style="font-weight: 700; font-size: 13px;">Escolher Jogador:</label>
+        <select id="select-player" onchange="drawPlayerProfile(this.value)"></select>
+        <span style="color:#888; font-size:12px; margin-left: 10px;">Atalhos:</span>
+        <button class="btn-reset" onclick="openProfile('Alexy')">Alexy (-1.46M)</button>
+        <button class="btn-reset" onclick="openProfile('inside')">inside (-1.24M)</button>
+        <button class="btn-reset" onclick="openProfile('Jlau')">Jlau (-1.07M)</button>
+        <button class="btn-reset" onclick="openProfile('maras')">maras (-752k)</button>
+      </div>
+
+      <div id="prof-diagnostic" class="profile-diagnostic"></div>
+
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Total de Apostas</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-games')">ⓘ</button>
+          </div>
+          <div id="prof-games" class="kpi-val">47</div>
+          <div class="kpi-desc">Jogos disputados no período</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Dinheiro Apostado</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-total-bet')">ⓘ</button>
+          </div>
+          <div id="prof-total-bet" class="kpi-val">12,216,534 bits</div>
+          <div class="kpi-desc">Capital total arriscado na mesa</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Saldo Líquido Final</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-balance')">ⓘ</button>
+          </div>
+          <div id="prof-balance" class="kpi-val text-loss">-1,465,228 bits</div>
+          <div class="kpi-desc">Prejuízo acumulado total</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Taxa de Vitória</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-win-rate')">ⓘ</button>
+          </div>
+          <div id="prof-winrate" class="kpi-val text-win">46.8%</div>
+          <div class="kpi-desc">Percentagem de rondas ganhas</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Perseguição de Perdas (Chase)</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-chase')">ⓘ</button>
+          </div>
+          <div id="prof-chase" class="kpi-val text-loss">+259.3%</div>
+          <div class="kpi-desc">Aumento médio da aposta após uma derrota (Martingale)</div>
+        </div>
+
+        <div class="kpi-box">
+          <div class="kpi-top">
+            <span class="kpi-title">Maior Aposta Única</span>
+            <button class="kpi-info-btn" onclick="openKpiModal('prof-max-bet')">ⓘ</button>
+          </div>
+          <div id="prof-max-bet" class="kpi-val">1,000,000 bits</div>
+          <div class="kpi-desc">Aposta de pico mais elevada numa ronda</div>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">Histórico Jogo a Jogo e Saldo Acumulado</div>
+        <div class="chart-desc">
+          Barras: Aposta (<span style="color:#2e7d32; font-weight:700;">Verde = Ganhou</span>, <span style="color:#d93829; font-weight:700;">Vermelho = Perdeu</span>) · Linha: Saldo Acumulado
+        </div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-swatch" style="background:#2e7d32;"></span> Ganhou</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#d93829;"></span> Perdeu</span>
+          <span class="legend-item"><span class="legend-line" style="background:#111111;"></span> Saldo Acumulado (Eixo Direito)</span>
+        </div>
+        <div id="vis-profile-games"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL EXPLICAÇÃO DO JOGO -->
+  <div id="modal-game" class="modal-backdrop" onclick="closeModalOnBackdrop(event, 'modal-game')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Como Funciona o Bustabit?</h2>
+        <button class="modal-close" onclick="closeGameModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>1. O que é o jogo:</strong> O Bustabit é um jogo online onde os jogadores apostam criptomoedas (Bits). Em cada ronda, um multiplicador começa em 1.00x e sobe gradualmente até "crashar" (rebentar) a qualquer segundo aleatório.</p>
+        <p><strong>2. A ilusão de controlo:</strong> O jogador tenta retirar o dinheiro antes do crash (ex: retirar a 1.20x para lucrar 20%). Muitos acreditam que retirar sempre em valores baixos é uma garantia de lucro fácil.</p>
+        <p><strong>3. Por que a casa ganha sempre:</strong> Mais de <strong>51% dos jogos terminam antes dos 2.00x</strong>, e existem crashes a <strong>1.00x</strong> onde é impossível retirar. Quando o crash acontece antes de retirar, o jogador perde 100% da aposta. Uma única perda apaga os lucros de dezenas de vitórias pequenas anteriores.</p>
+        <p><strong>4. Perseguição de Perdas (Martingale):</strong> Quando o jogador perde, é comum aumentar ou dobrar a aposta seguinte na ânsia de recuperar o dinheiro. Este comportamento é o maior sinal de alarme e esgota poupanças rapidamente.</p>
+        <p><strong>5. Apoio:</strong> Se desconfia de problemas de jogo compulsivo num familiar, procure ajuda em linhas de apoio (como a Linha Vida: 1414 em Portugal ou apoio psicológico especializado).</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-reset" onclick="closeGameModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL INFORMAÇÃO DO KPI -->
+  <div id="modal-kpi" class="modal-backdrop" onclick="closeModalOnBackdrop(event, 'modal-kpi')">
+    <div class="modal-box sm">
+      <div class="modal-header">
+        <h2 id="modal-kpi-title">Informação</h2>
+        <button class="modal-close" onclick="closeKpiModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-kpi-content"></div>
+      <div class="modal-footer">
+        <button class="btn-reset" onclick="closeKpiModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+  <script src="js/openbust.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
