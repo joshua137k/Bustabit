@@ -24,18 +24,51 @@ function hideTooltip() {
 let filteredPlayers = [];
 let scatterDots = null;
 let currentBrushSelection = null;
+let activeBrush = null;
 let showWhales = false;
 let isColorblindMode = false;
 
+function getPalette() {
+  return isColorblindMode ? {
+    win: "#0072B2",
+    winSoft: "rgba(0, 114, 178, 0.06)",
+    winArea: "rgba(0, 114, 178, 0.14)",
+    winTooltip: "#7dd3fc",
+    loss: "#D55E00",
+    lossSoft: "rgba(213, 94, 0, 0.06)",
+    lossArea: "rgba(213, 94, 0, 0.14)",
+    lossTooltip: "#fdba74",
+    instant: "#993D00",
+    chase: "#E69F00",
+    chaseStroke: "#92400e",
+    moderate: "#0284c7",
+    occasional: "#94a3b8",
+    neutral: "#0f172a"
+  } : {
+    win: "#16a34a",
+    winSoft: "rgba(22, 163, 74, 0.04)",
+    winArea: "rgba(22, 163, 74, 0.10)",
+    winTooltip: "#86efac",
+    loss: "#dc2626",
+    lossSoft: "rgba(220, 38, 38, 0.05)",
+    lossArea: "rgba(220, 38, 38, 0.12)",
+    lossTooltip: "#fca5a5",
+    instant: "#b91c1c",
+    chase: "#ea580c",
+    chaseStroke: "#9a3412",
+    moderate: "#1f3a5f",
+    occasional: "#94a3b8",
+    neutral: "#0f172a"
+  };
+}
+
 function toggleColorblindMode() {
   isColorblindMode = !isColorblindMode;
+  d3.select("body").classed("colorblind-mode", isColorblindMode);
   let btn = d3.select("#btn-toggle-cb");
   if (!btn.empty()) {
     btn.classed("active", isColorblindMode);
-    btn.html(`
-      <svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-      ${isColorblindMode ? "Modo Padrão" : "Modo Daltonismo (Okabe-Ito)"}
-    `);
+    btn.text(isColorblindMode ? "Modo Padrão" : "Modo daltonismo");
   }
   let activeTab = d3.select("nav button.active");
   let screenId = activeTab.empty() ? "overview" : activeTab.attr("id").replace("btn-tab-", "");
@@ -126,6 +159,34 @@ const KPI_EXPLANATIONS = {
   "prof-max-bet": {
     title: "Maior Aposta Única",
     body: `<p>Pico máximo de risco assumido numa única ronda. Revela momentos de colapso do autocontrolo.</p>`
+  },
+  "chart-cum": {
+    title: "Evolução do Saldo Coletivo",
+    body: `<p>Mostra a soma acumulada dos lucros e perdas de todos os jogadores ao longo do tempo.</p><p><strong>Sem Baleias vs. Com Baleias:</strong> Ao remover apenas duas apostas milionárias atípicas (18 de Novembro), o saldo real dos 99% jogadores comuns afunda para <strong>-1.29M bits</strong>.</p>`
+  },
+  "chart-hist": {
+    title: "Multiplicadores de Crash",
+    body: `<p>Distribuição do ponto onde o jogo rebentou nas 50.000 rondas analisadas.</p><p><strong>51.1%</strong> das rondas terminam abaixo de 2.00x, e os crashes a <strong>1.00x</strong> provocam perda imediata sem possibilidade de cash out.</p>`
+  },
+  "chart-tiers": {
+    title: "Saldo Médio por Frequência de Jogo",
+    body: `<p>Agrupa os jogadores pelo número de rondas disputadas. Permite verificar se jogar mais vezes melhora ou agrava o resultado financeiro.</p><p>Com o alternador <strong>Sem Baleias</strong> ativo na vista inicial, vê-se o comportamento real sem distorção de outliers milionários.</p>`
+  },
+  "chart-scatter": {
+    title: "Frequência vs. Saldo Líquido (Brushing)",
+    body: `<p>Cada ponto representa um jogador. A forma e a cor indicam o perfil de risco (Triângulo = Alto Risco, Círculo = Moderado, Quadrado = Ocasional).</p><p><strong>Interação:</strong> Arraste o rato sobre uma zona do gráfico para filtrar os indicadores e a tabela à direita. Clique num jogador para abrir o Raio-X.</p>`
+  },
+  "chart-comp": {
+    title: "Comparação Direta entre Jogadores",
+    body: `<p>Confronta lado a lado o volume apostado, saldo líquido, taxa de vitória e índice de perseguição de perdas (Loss Chasing) entre dois perfis reais do dataset.</p>`
+  },
+  "chart-prof-games": {
+    title: "Aposta vs. Saldo Acumulado (Ronda a Ronda)",
+    body: `<p>As barras mostram quanto foi apostado em cada ronda (verde = ganhou, vermelho = perdeu, laranja = aumento brusco após derrota / Martingale). A linha preta (eixo direito) acompanha o saldo acumulado.</p>`
+  },
+  "chart-prof-cashout": {
+    title: "Intenção (Cashed Out) vs. Realidade (Busted At)",
+    body: `<p>Compara onde o jogador conseguiu retirar a aposta (pontos verdes) contra o multiplicador em que a banca rebentou (pontos vermelhos). Quando a banca rebenta antes do alvo, perde-se 100% da aposta.</p>`
   }
 };
 
@@ -176,6 +237,7 @@ function setWhalesFilter(enableWhales) {
   d3.select("#btn-whales-off").classed("active", !showWhales);
   d3.select("#btn-whales-on").classed("active", showWhales);
   drawCumulative();
+  drawTiersChart();
 }
 
 function drawCumulative() {
@@ -211,6 +273,16 @@ function drawCumulative() {
     .domain([minVal * 1.15, maxVal * 1.15])
     .range([height - margin.bottom, margin.top]);
 
+  // Grelha horizontal subtil
+  svg.selectAll("line.grid-line")
+    .data(y.ticks(5))
+    .join("line")
+      .attr("class", "grid-line")
+      .attr("x1", margin.left)
+      .attr("x2", width - margin.right)
+      .attr("y1", d => y(d))
+      .attr("y2", d => y(d));
+
   let zeroY = y(0);
 
   // Linha 0 (Equilíbrio)
@@ -232,6 +304,8 @@ function drawCumulative() {
     .attr("fill", "#64748b")
     .text("0 bits (Ponto de Equilíbrio)");
 
+  let pal = getPalette();
+
   // Área sombreada de perda
   let area = d3.area()
     .x(d => x(d.dt))
@@ -241,7 +315,7 @@ function drawCumulative() {
 
   svg.append("path")
     .datum(series)
-    .attr("fill", showWhales ? "rgba(37, 99, 235, 0.08)" : "rgba(220, 38, 38, 0.12)")
+    .attr("fill", showWhales ? pal.winArea : pal.lossArea)
     .attr("d", area);
 
   // Linha contínua
@@ -253,7 +327,7 @@ function drawCumulative() {
   svg.append("path")
     .datum(series)
     .attr("fill", "none")
-    .attr("stroke", showWhales ? "#2563eb" : "#0f172a")
+    .attr("stroke", showWhales ? pal.moderate : pal.neutral)
     .attr("stroke-width", 2.4)
     .attr("d", line);
 
@@ -278,13 +352,13 @@ function drawCumulative() {
       .attr("cx", d => x(d.dt))
       .attr("cy", d => y(d.cum))
       .attr("r", 4.5)
-      .attr("fill", showWhales ? "#2563eb" : "#dc2626")
+      .attr("fill", showWhales ? pal.moderate : pal.loss)
       .attr("stroke", "#ffffff")
       .attr("stroke-width", 1.2)
       .on("mousemove", function(event, d) {
         let label = showWhales 
-          ? "<br><span style='color:#93c5fd;'>Com baleias atípicas incluídas</span>" 
-          : "<br><span style='color:#fca5a5;'>Prejuízo real das famílias comuns</span>";
+          ? "<br><span style='color:" + pal.winTooltip + ";'>Com baleias atípicas incluídas</span>" 
+          : "<br><span style='color:" + pal.lossTooltip + ";'>Prejuízo real das famílias comuns</span>";
         showTooltip("<strong>Data: " + d3.timeFormat("%d/%m/%Y")(d.dt) + "</strong><br>Saldo Acumulado: <strong>" + fmtBits(d.cum) + "</strong>" + label, event);
       })
       .on("mouseleave", hideTooltip);
@@ -313,6 +387,16 @@ function drawHistogram() {
     .domain([0, (d3.max(bins, d => d.pct) || 50) * 1.18])
     .range([height - margin.bottom, margin.top]);
 
+  // Grelha horizontal subtil
+  svg.selectAll("line.grid-line")
+    .data(y.ticks(4))
+    .join("line")
+      .attr("class", "grid-line")
+      .attr("x1", margin.left)
+      .attr("x2", width - margin.right)
+      .attr("y1", d => y(d))
+      .attr("y2", d => y(d));
+
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", "translate(0," + (height - margin.bottom) + ")")
@@ -326,6 +410,8 @@ function drawHistogram() {
     .call(d3.axisLeft(y).ticks(4).tickFormat(d => d + "%").tickSize(0).tickPadding(8))
     .call(g => g.select(".domain").remove());
 
+  let pal = getPalette();
+
   // Barras
   svg.selectAll("rect.hist-bar")
     .data(bins)
@@ -335,13 +421,13 @@ function drawHistogram() {
       .attr("y", d => y(d.pct))
       .attr("width", x.bandwidth())
       .attr("height", d => y(0) - y(d.pct))
-      .attr("fill", d => d.instant ? "#b91c1c" : d.under2 ? "#1e293b" : "#cbd5e1")
+      .attr("fill", d => d.instant ? pal.instant : d.under2 ? "#1e293b" : "#cbd5e1")
       .attr("rx", 3)
       .on("mousemove", function(event, d) {
         let warning = d.instant 
-          ? "<br><span style='color:#fca5a5; font-weight:700;'>Perda imediata a 1.00x: É impossível retirar a tempo!</span>"
+          ? "<br><span style='color:" + pal.lossTooltip + "; font-weight:700;'>Perda imediata a 1.00x: É impossível retirar a tempo!</span>"
           : d.under2 
-            ? "<br><span style='color:#fca5a5;'>Mais de metade dos jogos termina antes dos 2x.</span>"
+            ? "<br><span style='color:" + pal.lossTooltip + ";'>Mais de metade dos jogos termina antes dos 2x.</span>"
             : "";
         showTooltip("<strong>Multiplicador: " + d.label + "</strong><br>Frequência: " + d.pct.toFixed(1) + "% (" + fmtNumber(d.count) + " rondas)" + warning, event);
       })
@@ -357,7 +443,7 @@ function drawHistogram() {
       .attr("text-anchor", "middle")
       .attr("font-size", "11px")
       .attr("font-weight", "700")
-      .attr("fill", d => d.instant ? "#b91c1c" : "#334155")
+      .attr("fill", d => d.instant ? pal.instant : "#334155")
       .text(d => d.pct.toFixed(1) + "%");
 }
 
@@ -365,14 +451,15 @@ function drawTiersChart() {
   let container = d3.select("#vis-tiers");
   container.html("");
 
+  let pal = getPalette();
   let width = 1100;
-  let height = 200;
-  let margin = { top: 25, right: 30, bottom: 40, left: 160 };
+  let height = 210;
+  let margin = { top: 25, right: 220, bottom: 40, left: 215 };
 
   let svg = container.append("svg")
     .attr("viewBox", [0, 0, width, height]);
 
-  let players = DATA.playersRaw || [];
+  let players = (DATA.playersRaw || []).filter(p => showWhales || p.balance < 2000000);
   if (!players.length) return;
 
   let tiers = [
@@ -404,14 +491,24 @@ function drawTiersChart() {
   let y = d3.scaleBand()
     .domain(tierData.map(d => d.label))
     .range([margin.top, height - margin.bottom])
-    .padding(0.3);
+    .padding(0.32);
 
-  let minBal = d3.min(tierData, d => d.avgBal) || -100000;
+  let minBal = Math.min(0, d3.min(tierData, d => d.avgBal) || -10000);
   let maxBal = Math.max(0, d3.max(tierData, d => d.avgBal) || 0);
 
   let x = d3.scaleLinear()
-    .domain([minBal * 1.15, Math.max(1000, maxBal)])
+    .domain([minBal * 1.25, Math.max(2000, maxBal * 1.25)])
     .range([margin.left, width - margin.right]);
+
+  // Grelha vertical subtil
+  svg.selectAll("line.grid-line")
+    .data(x.ticks(6))
+    .join("line")
+      .attr("class", "grid-line")
+      .attr("x1", d => x(d))
+      .attr("x2", d => x(d))
+      .attr("y1", margin.top)
+      .attr("y2", height - margin.bottom);
 
   // Linha 0 bits
   svg.append("line")
@@ -426,7 +523,7 @@ function drawTiersChart() {
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", "translate(" + margin.left + ",0)")
-    .call(d3.axisLeft(y).tickSize(0).tickPadding(10))
+    .call(d3.axisLeft(y).tickSize(0).tickPadding(12))
     .selectAll("text")
     .style("font-size", "12px")
     .style("font-weight", "600");
@@ -445,30 +542,42 @@ function drawTiersChart() {
       .attr("y", d => y(d.label))
       .attr("x", d => Math.min(x(0), x(d.avgBal)))
       .attr("height", y.bandwidth())
-      .attr("width", d => Math.abs(x(d.avgBal) - x(0)))
-      .attr("fill", d => d.avgBal < 0 ? "#dc2626" : "#16a34a")
+      .attr("width", d => Math.max(2, Math.abs(x(d.avgBal) - x(0))))
+      .attr("fill", d => d.avgBal < 0 ? pal.loss : pal.win)
       .attr("rx", 3)
       .on("mousemove", function(event, d) {
         showTooltip(
           "<strong>" + d.label + "</strong> (" + fmtNumber(d.count) + " jogadores)<br>" +
-          "Saldo Médio: <strong style='color:" + (d.avgBal < 0 ? "#fca5a5" : "#86efac") + ";'>" + fmtBits(d.avgBal) + "</strong><br>" +
+          "Saldo Médio: <strong style='color:" + (d.avgBal < 0 ? pal.lossTooltip : pal.winTooltip) + ";'>" + fmtBits(d.avgBal) + "</strong><br>" +
           "Jogadores no Vermelho: <strong>" + d.losingPct.toFixed(1) + "%</strong>",
           event
         );
       })
       .on("mouseleave", hideTooltip);
 
-  // Texto explicativo nas barras
+  // Texto explicativo posicionado sem colidir com o eixo Y nem sair do SVG
   svg.selectAll("text.tier-val")
     .data(tierData)
     .join("text")
       .attr("class", "tier-val")
       .attr("y", d => y(d.label) + y.bandwidth() / 2 + 4)
-      .attr("x", d => d.avgBal < 0 ? x(d.avgBal) - 10 : x(d.avgBal) + 10)
-      .attr("text-anchor", d => d.avgBal < 0 ? "end" : "start")
+      .attr("x", d => {
+        if (d.avgBal < 0) {
+          let spaceLeft = x(d.avgBal) - margin.left;
+          return spaceLeft >= 200 ? x(d.avgBal) - 10 : x(0) + 10;
+        }
+        return x(d.avgBal) + 10;
+      })
+      .attr("text-anchor", d => {
+        if (d.avgBal < 0) {
+          let spaceLeft = x(d.avgBal) - margin.left;
+          return spaceLeft >= 200 ? "end" : "start";
+        }
+        return "start";
+      })
       .attr("font-size", "11px")
       .attr("font-weight", "700")
-      .attr("fill", d => d.avgBal < 0 ? "#dc2626" : "#16a34a")
+      .attr("fill", d => d.avgBal < 0 ? pal.loss : pal.win)
       .text(d => fmtBits(d.avgBal) + " (" + d.losingPct.toFixed(0) + "% no prejuízo)");
 }
 
@@ -507,8 +616,8 @@ function resetFiltersAndBrush() {
   currentBrushSelection = null;
 
   let brushGroup = d3.select(".brush");
-  if (!brushGroup.empty()) {
-    brushGroup.call(d3.brush().clear);
+  if (!brushGroup.empty() && activeBrush) {
+    brushGroup.call(activeBrush.move, null);
   }
 
   drawScatter();
@@ -603,16 +712,17 @@ function drawScatter() {
       .tickPadding(8);
   }
 
+  let pal = getPalette();
   let zeroY = y(0);
 
-  // Zona de Ganho (Verde suave)
+  // Zona de Ganho
   if (zeroY > margin.top) {
     svg.append("rect")
       .attr("x", margin.left)
       .attr("y", margin.top)
       .attr("width", width - margin.left - margin.right)
       .attr("height", Math.max(0, zeroY - margin.top))
-      .attr("fill", "rgba(22, 163, 74, 0.04)");
+      .attr("fill", pal.winSoft);
 
     svg.append("text")
       .attr("x", width - margin.right - 8)
@@ -620,19 +730,19 @@ function drawScatter() {
       .attr("text-anchor", "end")
       .attr("font-size", "10px")
       .attr("font-weight", "700")
-      .attr("fill", "#16a34a")
-      .attr("opacity", 0.75)
-      .text("▲ ZONA DE GANHO (+)");
+      .attr("fill", pal.win)
+      .attr("opacity", 0.85)
+      .text("ZONA DE GANHO (+)");
   }
 
-  // Zona de Prejuízo (Vermelho suave)
+  // Zona de Prejuízo
   if (zeroY < height - margin.bottom) {
     svg.append("rect")
       .attr("x", margin.left)
       .attr("y", zeroY)
       .attr("width", width - margin.left - margin.right)
       .attr("height", Math.max(0, (height - margin.bottom) - zeroY))
-      .attr("fill", "rgba(220, 38, 38, 0.05)");
+      .attr("fill", pal.lossSoft);
 
     svg.append("text")
       .attr("x", width - margin.right - 8)
@@ -640,9 +750,9 @@ function drawScatter() {
       .attr("text-anchor", "end")
       .attr("font-size", "10px")
       .attr("font-weight", "700")
-      .attr("fill", "#dc2626")
-      .attr("opacity", 0.75)
-      .text("▼ ZONA DE PREJUÍZO (-)");
+      .attr("fill", pal.loss)
+      .attr("opacity", 0.85)
+      .text("ZONA DE PREJUÍZO (-)");
   }
 
   // Linha 0 bits (Neutro)
@@ -689,6 +799,15 @@ function drawScatter() {
     .call(yAxisGenerator)
     .call(g => g.select(".domain").remove());
 
+  svg.append("text")
+    .attr("x", margin.left)
+    .attr("y", margin.top - 10)
+    .attr("text-anchor", "start")
+    .attr("font-size", "10px")
+    .attr("font-weight", "700")
+    .attr("fill", "#64748b")
+    .text("Saldo Líquido (Bits)");
+
   // Símbolos geométricos redundantes (Heurística Zuk & Carpendale #5 e #7)
   let symbolTypes = {
     "Alto Risco": d3.symbolTriangle,
@@ -698,9 +817,9 @@ function drawScatter() {
 
   // Cores semânticas de perfil (com suporte a Modo Daltonismo Okabe-Ito)
   let colors = {
-    "Alto Risco": isColorblindMode ? "#ea580c" : "#dc2626",
-    "Moderado": isColorblindMode ? "#0284c7" : "#0f172a",
-    "Ocasional": "#94a3b8"
+    "Alto Risco": pal.loss,
+    "Moderado": pal.moderate,
+    "Ocasional": pal.occasional
   };
 
   // Símbolos dos jogadores com canal duplo (Forma + Cor)
@@ -713,7 +832,7 @@ function drawScatter() {
         let size = Math.max(28, Math.min(140, Math.sqrt(d.totalBet) * 1.8));
         return d3.symbol().type(symbolTypes[d.type] || d3.symbolCircle).size(size)();
       })
-      .attr("fill", d => colors[d.type] || "#0f172a")
+      .attr("fill", d => colors[d.type] || pal.neutral)
       .attr("opacity", 0.78)
       .attr("stroke", "#ffffff")
       .attr("stroke-width", 0.7)
@@ -723,7 +842,7 @@ function drawScatter() {
           "Risco Familiar: <span class='comp-badge " + (d.riskLevel === "CRÍTICO" ? "badge-danger" : d.riskLevel === "ELEVADO" ? "badge-warning" : "badge-neutral") + "'>" + d.riskLevel + "</span><br>" +
           "Jogos: " + d.games + "<br>" +
           "Total Apostado: " + fmtNumber(Math.round(d.totalBet)) + " bits<br>" +
-          "Saldo Final: <span style='color:" + (d.balance < 0 ? (isColorblindMode ? "#fdba74" : "#fca5a5") : (isColorblindMode ? "#7dd3fc" : "#86efac")) + "; font-weight:700;'>" + fmtBits(d.balance) + "</span><br>" +
+          "Saldo Final: <span style='color:" + (d.balance < 0 ? pal.lossTooltip : pal.winTooltip) + "; font-weight:700;'>" + fmtBits(d.balance) + "</span><br>" +
           "Taxa de Vitória: " + d.winRate.toFixed(1) + "%<br>" +
           "<span style='font-size:10px; color:#cbd5e1;'>Clique para abrir o Raio-X detalhado</span>",
           event
@@ -735,7 +854,7 @@ function drawScatter() {
       });
 
   // Brushing com seleção coordenada
-  let brush = d3.brush()
+  activeBrush = d3.brush()
     .extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]])
     .on("brush end", function(event) {
       let selection = event.selection;
@@ -766,7 +885,7 @@ function drawScatter() {
 
   svg.append("g")
     .attr("class", "brush")
-    .call(brush);
+    .call(activeBrush);
 }
 
 function updateTable(list) {
@@ -837,10 +956,12 @@ function updateComparison() {
   addRow("Aposta Média", fmtNumber(Math.round(p1.avgBet)) + " bits", fmtNumber(Math.round(p2.avgBet)) + " bits");
   addRow("Perseguição de Perdas (Chase)", (p1.chasePct > 0 ? "+" : "") + p1.chasePct.toFixed(1) + "%", (p2.chasePct > 0 ? "+" : "") + p2.chasePct.toFixed(1) + "%", p1.chasePct > 50, p2.chasePct > 50);
 
+  let pal = getPalette();
+
   function getEval(p) {
-    if (p.chasePct > 100 && p.balance < 0) return "<span style='color:#dc2626; font-weight:700;'>Alerta Crítico:</span> Perseguição violenta de perdas (+ " + p.chasePct.toFixed(1) + "% após derrota). Risco iminente de colapso de poupanças.";
-    if (p.winRate > 55 && p.balance < 0) return "<span style='color:#dc2626; font-weight:700;'>Ilusão de Vitória:</span> Ganhou " + p.winRate.toFixed(1) + "% das vezes mas está em forte prejuízo porque as poucas derrotas foram catastróficas.";
-    if (p.balance > 0) return "<span style='color:#16a34a; font-weight:700;'>Temporariamente Positivo:</span> Exposição contínua à margem de 1% da casa tende a reverter este ganho.";
+    if (p.chasePct > 100 && p.balance < 0) return "<span style='color:" + pal.loss + "; font-weight:700;'>Alerta Crítico:</span> Perseguição violenta de perdas (+" + p.chasePct.toFixed(1) + "% após derrota). Risco iminente de colapso de poupanças.";
+    if (p.winRate > 55 && p.balance < 0) return "<span style='color:" + pal.loss + "; font-weight:700;'>Ilusão de Vitória:</span> Ganhou " + p.winRate.toFixed(1) + "% das vezes mas está em forte prejuízo porque as poucas derrotas foram catastróficas.";
+    if (p.balance > 0) return "<span style='color:" + pal.win + "; font-weight:700;'>Temporariamente Positivo:</span> Exposição contínua à margem de 1% da casa tende a reverter este ganho.";
     return "Prejuízo financeiro moderado acumulado ao longo de " + p.games + " jogos.";
   }
 
@@ -898,6 +1019,8 @@ function drawPlayerProfile(username) {
   d3.select("#prof-balance")
     .attr("class", "kpi-val " + (p.balance < 0 ? "text-loss" : "text-win"))
     .text(fmtBits(p.balance));
+  d3.select("#prof-balance-desc")
+    .text(p.balance >= 0 ? "Lucro líquido acumulado" : "Prejuízo total acumulado");
   d3.select("#prof-winrate").text((p.winRate || 0).toFixed(1) + "%");
   d3.select("#prof-chase")
     .attr("class", "kpi-val " + (p.chasePct > 50 ? "text-loss" : ""))
@@ -905,74 +1028,54 @@ function drawPlayerProfile(username) {
   d3.select("#prof-max-bet").text(fmtNumber(Math.round(p.maxBet)) + " bits");
 
   // Diagnóstico Familiar Aprofundado
+  let pal = getPalette();
   let diagCard = d3.select("#prof-diagnostic");
-  let badgeColor = p.riskLevel === "CRÍTICO" ? "#fee2e2" : p.riskLevel === "ELEVADO" ? "#ffedd5" : "#f1f5f9";
-  let badgeTextColor = p.riskLevel === "CRÍTICO" ? "#991b1b" : p.riskLevel === "ELEVADO" ? "#9a3412" : "#334155";
-  let borderColor = p.riskLevel === "CRÍTICO" ? "#dc2626" : p.riskLevel === "ELEVADO" ? "#ea580c" : "#0f172a";
+  let borderColor = p.riskLevel === "CRÍTICO" ? pal.loss : p.riskLevel === "ELEVADO" ? pal.chase : pal.neutral;
 
   let title = "Diagnóstico Familiar: Perfil " + p.username;
   let summary = "";
+  let absLossStr = fmtNumber(Math.round(Math.abs(p.balance))) + " bits";
 
   if (p.chasePct > 100 && p.balance < 0) {
-    summary = `O jogador <strong>${p.username}</strong> sofreu um prejuízo severo de <strong>${fmtBits(Math.abs(p.balance))}</strong>. Apresenta o sinal de alarme mais perigoso da medicina aditiva: após cada derrota, aumentou a aposta seguinte em média <strong>+${p.chasePct.toFixed(1)}%</strong>. Este comportamento de tentar recuperar prejuízos anteriores dobrando as apostas levou à destruição quase instantânea do capital.`;
+    summary = `<strong>${p.username}</strong> acumulou um prejuízo de <strong>${absLossStr}</strong>. Após cada derrota, aumentou a aposta seguinte em média <strong>+${p.chasePct.toFixed(1)}%</strong> (padrão de perseguição de perdas / Martingale).`;
   } else if (p.winRate >= 55 && p.balance < 0) {
-    summary = `Apesar de <strong>${p.username}</strong> ter ganho <strong>${p.winRate.toFixed(1)}%</strong> das rondas disputadas, o saldo final é um prejuízo de <strong>${fmtBits(Math.abs(p.balance))}</strong>. Este é o exemplo perfeito da ilusão do jogo: vitórias pequenas e frequentes mascaram perdas totais severas.`;
+    summary = `Apesar de <strong>${p.username}</strong> ter ganho <strong>${p.winRate.toFixed(1)}%</strong> das rondas, terminou com prejuízo de <strong>${absLossStr}</strong>: ganhos pequenos e frequentes foram anulados por poucas derrotas de valor elevado.`;
   } else if (p.balance > 0) {
-    summary = `O jogador <strong>${p.username}</strong> acumula <strong>${fmtBits(p.balance)}</strong> positivos, tendo colocado em risco <strong>${fmtNumber(Math.round(p.totalBet))} bits</strong>. A literatura matemática e a margem de 1% da casa provam que a continuação do jogo reverterá este saldo favorável para perdas no longo prazo.`;
+    summary = `<strong>${p.username}</strong> apresenta saldo positivo de <strong>${fmtBits(p.balance)}</strong> após arriscar <strong>${fmtNumber(Math.round(p.totalBet))} bits</strong>. Com a margem de 1% da casa, a exposição contínua tende a reverter este saldo.`;
   } else {
-    summary = `O jogador <strong>${p.username}</strong> disputou <strong>${p.games} rondas</strong> e acumulou um prejuízo de <strong>${fmtBits(Math.abs(p.balance))}</strong>.`;
+    summary = `<strong>${p.username}</strong> disputou <strong>${p.games} rondas</strong> e acumulou um prejuízo de <strong>${absLossStr}</strong>.`;
   }
 
   diagCard
     .style("border-left-color", borderColor)
     .html(`
-      <span class="diag-badge" style="background:${badgeColor}; color:${badgeTextColor};">Nível de Alarme: ${p.riskLevel}</span>
-      <div class="diag-title">${title}</div>
+      <div class="kpi-top">
+        <span class="diag-badge" style="color:${borderColor};">Risco ${p.riskLevel} · ${p.username}</span>
+        <button class="info-i-btn" onclick="openKpiModal('prof-chase')" title="Detalhes sobre os sinais de risco" aria-label="Detalhes sobre sinais de risco">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
       <div class="diag-body">${summary}</div>
       <div class="risk-signals-list">
         <div class="risk-signal-item">
-          <div class="risk-signal-title">
-            <span style="color:${p.chasePct > 50 ? '#dc2626' : '#16a34a'};">●</span> 1. Escalada de Apostas (Martingale)
-          </div>
-          <div class="risk-signal-desc">
-            ${p.chasePct > 50 ? 'Aumenta em média <strong>+' + p.chasePct.toFixed(1) + '%</strong> a aposta após perder. Sinal crítico de perda de controlo.' : 'Não apresenta escalada agressiva de apostas após derrotas.'}
-          </div>
+          <span style="color:${p.chasePct > 50 ? pal.loss : pal.win};">●</span>
+          <span>Martingale: <strong>${(p.chasePct > 0 ? '+' : '') + p.chasePct.toFixed(1)}%</strong></span>
         </div>
-
         <div class="risk-signal-item">
-          <div class="risk-signal-title">
-            <span style="color:${(p.winRate > 50 && p.balance < 0) ? '#dc2626' : '#16a34a'};">●</span> 2. Ilusão da Vitória Fácil
-          </div>
-          <div class="risk-signal-desc">
-            ${(p.winRate > 50 && p.balance < 0) ? 'Ganha com frequência (' + p.winRate.toFixed(1) + '%), mas o dinheiro final desaparece. Ganhos minúsculos vs perdas totais.' : 'Relação coerente entre vitórias obtidas e resultado financeiro.'}
-          </div>
+          <span style="color:${(p.winRate > 50 && p.balance < 0) ? pal.loss : pal.win};">●</span>
+          <span>Vitórias: <strong>${p.winRate.toFixed(1)}%</strong></span>
         </div>
-
         <div class="risk-signal-item">
-          <div class="risk-signal-title">
-            <span style="color:${p.maxBet > 50000 ? '#dc2626' : '#16a34a'};">●</span> 3. Aposta Máxima Desmedida
-          </div>
-          <div class="risk-signal-desc">
-            ${p.maxBet > 50000 ? 'Arriscou até <strong>' + fmtNumber(p.maxBet) + ' bits</strong> numa única ronda. Evidencia desespero em momentos de derrota.' : 'Apostas individuais mantidas dentro de valores proporcionais.'}
-          </div>
+          <span style="color:${p.maxBet > 50000 ? pal.loss : pal.win};">●</span>
+          <span>Aposta máx.: <strong>${fmtNumber(p.maxBet)} b</strong></span>
         </div>
-
         <div class="risk-signal-item">
-          <div class="risk-signal-title">
-            <span style="color:${p.everPositive && p.balance < 0 ? '#dc2626' : '#16a34a'};">●</span> 4. Devolução de Lucro (Giveback)
-          </div>
-          <div class="risk-signal-desc">
-            ${p.everPositive && p.peak > 0 ? 'Chegou a ter <strong>' + fmtBits(p.peak) + '</strong> de lucro e devolveu <strong>' + p.givebackPct.toFixed(0) + '%</strong> desse pico à banca. Desmonta a justificação "hoje à tarde eu estava a ganhar".' : 'Nunca esteve em saldo positivo no período analisado.'}
-          </div>
+          <span style="color:${p.everPositive && p.balance < 0 ? pal.loss : pal.win};">●</span>
+          <span>Devolução de lucro: <strong>${p.everPositive && p.peak > 0 ? (p.givebackPct || 0).toFixed(0) + '%' : 'N/A'}</strong></span>
         </div>
-
         <div class="risk-signal-item">
-          <div class="risk-signal-title">
-            <span style="color:${p.escalation >= 5 ? '#dc2626' : '#16a34a'};">●</span> 5. Fator de Escalada (Tilt)
-          </div>
-          <div class="risk-signal-desc">
-            A maior aposta (${fmtNumber(p.maxBet)} b) foi <strong>${p.escalation.toFixed(1)}×</strong> superior à aposta típica mediana (${fmtNumber(Math.round(p.medianBet))} b).
-          </div>
+          <span style="color:${p.escalation >= 5 ? pal.loss : pal.win};">●</span>
+          <span>Escalada (Tilt): <strong>${(p.escalation || 1).toFixed(1)}x</strong></span>
         </div>
       </div>
     `);
@@ -1013,12 +1116,23 @@ function drawProfileGames(username) {
     .domain([minCum * 1.15, Math.max(0, maxCum) * 1.15])
     .range([height - margin.bottom, margin.top]);
 
+  let pal = getPalette();
+
   // Eixo X
   let step = Math.max(1, Math.ceil(games.length / 20));
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", "translate(0," + (height - margin.bottom) + ")")
     .call(d3.axisBottom(x).tickValues(x.domain().filter((d, i) => i % step === 0)).tickSize(0).tickPadding(8));
+
+  svg.append("text")
+    .attr("x", (margin.left + width - margin.right) / 2)
+    .attr("y", height - 6)
+    .attr("text-anchor", "middle")
+    .attr("font-size", "11px")
+    .attr("font-weight", "600")
+    .attr("fill", "#64748b")
+    .text("Sequência de Rondas Disputadas");
 
   // Eixo Esquerdo (Apostas)
   svg.append("g")
@@ -1070,19 +1184,19 @@ function drawProfileGames(username) {
       .attr("y", d => yBar(d.bet))
       .attr("width", x.bandwidth())
       .attr("height", d => yBar(0) - yBar(d.bet))
-      .attr("fill", d => d.isChase ? "#ea580c" : d.won ? "#16a34a" : "#dc2626")
-      .attr("stroke", d => d.isChase ? "#9a3412" : "none")
+      .attr("fill", d => d.isChase ? pal.chase : d.won ? pal.win : pal.loss)
+      .attr("stroke", d => d.isChase ? pal.chaseStroke : "none")
       .attr("stroke-width", d => d.isChase ? 1.5 : 0)
       .attr("rx", 2)
       .attr("opacity", 0.9)
       .on("mousemove", function(event, d) {
         let chaseNote = d.isChase 
-          ? "<br><strong style='color:#f97316;'><span class='comp-badge badge-warning'>Alerta Martingale</span> Aumentou a aposta em " + d.chaseMultiplier.toFixed(1) + "x após derrota!</strong>" 
+          ? "<br><strong style='color:" + pal.chase + ";'><span class='comp-badge badge-warning'>Alerta Martingale</span> Aumentou a aposta em " + d.chaseMultiplier.toFixed(1) + "x após derrota!</strong>" 
           : "";
         showTooltip(
           "<strong>Ronda #" + d.idx + "</strong><br>" +
           "Aposta: " + fmtNumber(d.bet) + " bits<br>" +
-          "Resultado: <strong style='color:" + (d.won ? "#86efac" : "#fca5a5") + ";'>" + (d.won ? "Ganhou (+" + fmtNumber(Math.round(d.profit)) + " bits)" : "Perdeu (-" + fmtNumber(d.bet) + " bits)") + "</strong><br>" +
+          "Resultado: <strong style='color:" + (d.won ? pal.winTooltip : pal.lossTooltip) + ";'>" + (d.won ? "Ganhou (+" + fmtNumber(Math.round(d.profit)) + " bits)" : "Perdeu (-" + fmtNumber(d.bet) + " bits)") + "</strong><br>" +
           "Crash da Ronda: " + d.bustedAt + "x<br>" +
           "Saldo Acumulado: " + fmtBits(d.cum) + chaseNote,
           event
@@ -1124,9 +1238,10 @@ function drawProfileCashedOut(username) {
     return;
   }
 
+  let pal = getPalette();
   let width = 1100;
   let height = 260;
-  let margin = { top: 25, right: 80, bottom: 42, left: 80 };
+  let margin = { top: 25, right: 190, bottom: 42, left: 80 };
 
   let svg = container.append("svg")
     .attr("viewBox", [0, 0, width, height]);
@@ -1141,7 +1256,17 @@ function drawProfileCashedOut(username) {
     .domain([1.0, Math.max(3.0, maxMult * 1.08)])
     .range([height - margin.bottom, margin.top]);
 
-  // Linha de Referência 2.00x
+  // Grelha horizontal subtil
+  svg.selectAll("line.grid-line")
+    .data(y.ticks(5))
+    .join("line")
+      .attr("class", "grid-line")
+      .attr("x1", margin.left)
+      .attr("x2", width - margin.right)
+      .attr("y1", d => y(d))
+      .attr("y2", d => y(d));
+
+  // Linha de Referência 2.00x (rótulo na margem direita, fora dos pontos)
   svg.append("line")
     .attr("x1", margin.left)
     .attr("x2", width - margin.right)
@@ -1152,30 +1277,31 @@ function drawProfileCashedOut(username) {
     .attr("stroke-width", 1.2);
 
   svg.append("text")
-    .attr("x", width - margin.right)
-    .attr("y", y(2.0) - 5)
-    .attr("text-anchor", "end")
-    .attr("font-size", "10px")
+    .attr("x", width - margin.right + 8)
+    .attr("y", y(2.0) + 4)
+    .attr("text-anchor", "start")
+    .attr("font-size", "11px")
     .attr("font-weight", "600")
     .attr("fill", "#64748b")
     .text("2.00x (Meta comum)");
 
-  // Linha de Referência 1.00x (Crash Instantâneo)
+  // Linha de Referência 1.00x (rótulo na margem direita, fora dos pontos)
   svg.append("line")
     .attr("x1", margin.left)
     .attr("x2", width - margin.right)
     .attr("y1", y(1.0))
     .attr("y2", y(1.0))
-    .attr("stroke", "#dc2626")
+    .attr("stroke", pal.loss)
     .attr("stroke-width", 1.5);
 
   svg.append("text")
-    .attr("x", margin.left)
-    .attr("y", y(1.0) - 5)
-    .attr("font-size", "10px")
+    .attr("x", width - margin.right + 8)
+    .attr("y", y(1.0) + 4)
+    .attr("text-anchor", "start")
+    .attr("font-size", "11px")
     .attr("font-weight", "700")
-    .attr("fill", "#dc2626")
-    .text("1.00x (Perda Total Instantânea)");
+    .attr("fill", pal.loss)
+    .text("1.00x (Perda Instantânea)");
 
   // Eixo X
   let step = Math.max(1, Math.ceil(games.length / 20));
@@ -1184,12 +1310,30 @@ function drawProfileCashedOut(username) {
     .attr("transform", "translate(0," + (height - margin.bottom) + ")")
     .call(d3.axisBottom(x).tickValues(x.domain().filter((d, i) => i % step === 0)).tickSize(0).tickPadding(8));
 
+  svg.append("text")
+    .attr("x", (margin.left + width - margin.right) / 2)
+    .attr("y", height - 6)
+    .attr("text-anchor", "middle")
+    .attr("font-size", "11px")
+    .attr("font-weight", "600")
+    .attr("fill", "#64748b")
+    .text("Sequência de Rondas Disputadas");
+
   // Eixo Y
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", "translate(" + margin.left + ",0)")
     .call(d3.axisLeft(y).ticks(5).tickFormat(d => d.toFixed(1) + "x").tickSize(0).tickPadding(8))
     .call(g => g.select(".domain").remove());
+
+  svg.append("text")
+    .attr("x", margin.left)
+    .attr("y", margin.top - 8)
+    .attr("text-anchor", "start")
+    .attr("font-size", "10px")
+    .attr("font-weight", "700")
+    .attr("fill", "#64748b")
+    .text("Multiplicador (x)");
 
   // Haste vertical de cada ronda
   svg.selectAll("line.bust-stem")
@@ -1200,7 +1344,7 @@ function drawProfileCashedOut(username) {
       .attr("x2", d => x(d.idx) + x.bandwidth() / 2)
       .attr("y1", y(1.0))
       .attr("y2", d => y(Math.min(maxMult, d.bustedAt)))
-      .attr("stroke", d => d.won ? "#cbd5e1" : "#fca5a5")
+      .attr("stroke", d => d.won ? "#cbd5e1" : pal.lossArea)
       .attr("stroke-width", 1.5)
       .attr("stroke-dasharray", d => d.won ? "none" : "2,2");
 
@@ -1212,13 +1356,13 @@ function drawProfileCashedOut(username) {
       .attr("cx", d => x(d.idx) + x.bandwidth() / 2)
       .attr("cy", d => y(Math.min(maxMult, d.bustedAt)))
       .attr("r", 4)
-      .attr("fill", "#dc2626")
+      .attr("fill", pal.loss)
       .attr("stroke", "#ffffff")
       .attr("stroke-width", 1)
       .on("mousemove", function(event, d) {
         let status = d.won 
-          ? "<span style='color:#86efac; font-weight:700;'>Ganhou (Retirou a " + d.cashedOut.toFixed(2) + "x)</span>" 
-          : "<span style='color:#fca5a5; font-weight:700;'>Perdeu 100% da aposta</span>";
+          ? "<span style='color:" + pal.winTooltip + "; font-weight:700;'>Ganhou (Retirou a " + d.cashedOut.toFixed(2) + "x)</span>" 
+          : "<span style='color:" + pal.lossTooltip + "; font-weight:700;'>Perdeu 100% da aposta</span>";
         showTooltip(
           "<strong>Ronda #" + d.idx + "</strong><br>" +
           "Crash da Banca: <strong>" + d.bustedAt.toFixed(2) + "x</strong><br>" +
@@ -1237,7 +1381,7 @@ function drawProfileCashedOut(username) {
       .attr("cx", d => x(d.idx) + x.bandwidth() / 2)
       .attr("cy", d => y(Math.min(maxMult, d.cashedOut)))
       .attr("r", 4.5)
-      .attr("fill", "#16a34a")
+      .attr("fill", pal.win)
       .attr("stroke", "#ffffff")
       .attr("stroke-width", 1.2)
       .on("mousemove", function(event, d) {
@@ -1299,8 +1443,9 @@ function initUI() {
       d3.select("#q2-loss-balance").text(b.toFixed(2) + "M");
     }
     if (DATA.globalStats.topLoser) {
-      d3.select("#q3-top-loser-val").text(fmtBits(DATA.globalStats.topLoser.balance));
-      d3.select("#q3-top-loser-user").text(DATA.globalStats.topLoser.username + " (" + fmtBits(DATA.globalStats.topLoser.balance) + ")");
+      let topM = (DATA.globalStats.topLoser.balance / 1000000).toFixed(2) + "M";
+      d3.select("#q3-top-loser-val").text(topM);
+      d3.select("#q3-top-loser-user").text(DATA.globalStats.topLoser.username + " (" + topM + " bits)");
     }
     if (DATA.globalStats.bustsUnder2Pct) {
       d3.select("#q4-bust-under2").text(DATA.globalStats.bustsUnder2Pct.toFixed(1) + "%");

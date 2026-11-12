@@ -266,22 +266,6 @@ function processBustabitData(rows) {
       chaseCount: chaseCount
     };
   });
-      totalBet: p.totalBet,
-      avgBet: p.games > 0 ? (p.totalBet / p.games) : 0,
-      maxBet: p.maxBet,
-      balance: p.balance,
-      wins: p.wins,
-      losses: p.losses,
-      winRate: p.games > 0 ? (p.wins / p.games) * 100 : 0,
-      avgCashout: avgCashout,
-      multGroup: multGroup,
-      type: type,
-      riskLevel: riskLevel,
-      riskScore: riskScore,
-      chasePct: avgChase,
-      chaseCount: chaseCount
-    };
-  });
 
   DATA.playersRaw = allPlayers;
 
