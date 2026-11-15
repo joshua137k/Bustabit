@@ -162,7 +162,7 @@
         <div class="glossary-item"><strong>Momento em que retirou (CashedOut):</strong> o multiplicador onde o jogador carregou para sair com ganho (ex.: sair a <code>1,25&times;</code> dá +25% + eventual bónus pequeno).</div>
         <div class="glossary-item"><strong>Ponto de rebentamento (BustedAt):</strong> o valor onde o jogo cortou automaticamente. Se acontecer antes de o jogador sair, perde 100% da aposta (<code>NA</code> no ficheiro).</div>
         <div class="glossary-item"><strong>Efeito das baleias (&gt;50.000 bits):</strong> apenas ${fmtInt(S.whaleBets)} apostas extremas (${fmtDec(S.whalePct, 2)}% do total) puxam o saldo global para <strong>${fmtBitsShort(S.rawProfit)}</strong>. Nos restantes <strong>99,01%</strong> das jogadas, o saldo coletivo é de <strong>${fmtBitsShort(S.noWhaleProfit)}</strong>.</div>
-        <div class="glossary-item"><strong>Escala comprimida (&times;10 por faixa):</strong> usada apenas para caberem pequenos apostadores e milhões no mesmo gráfico. Pode desligá-la no Separador 2 escolhendo <strong>«Retorno médio (% linear)»</strong>.</div>
+        <div class="glossary-item"><strong>Escala logarítmica (symlog):</strong> usada apenas para caberem pequenos apostadores e milhões no mesmo gráfico. Pode desligá-la no Separador 2 escolhendo <strong>«Retorno médio (% linear)»</strong>.</div>
         <div class="glossary-item"><strong>Perseguição de perdas (Martingale):</strong> aumentar a aposta logo depois de perder. É o principal sinal comportamental de alarme no Raio-X (triângulos âmbar &#9650;).</div>
       `,
     },
@@ -720,7 +720,7 @@
       .attr("font-size", 11.5)
       .attr("font-weight", 700)
       .attr("fill", COL.dark)
-      .text(isRoi ? "Retorno médio sobre o apostado (% linear)" : "Saldo líquido real (bits · escala ×10 por degrau)");
+      .text(isRoi ? "Retorno médio sobre o apostado (% linear)" : "Saldo líquido real (bits · escala logarítmica)");
 
     // Caixa explicativa do quadrante Falsa Segurança
     const act50 = visiblePlayers.filter((p) => p.n >= 20 && p.wr >= 50);
