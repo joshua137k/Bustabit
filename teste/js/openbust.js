@@ -1,7 +1,7 @@
 let DATA = {
   periodsRaw: {
     all: {
-      hist: [],
+      bins: [],
       dailyWithWhales: [],
       dailyWithoutWhales: []
     }
@@ -11,6 +11,44 @@ let DATA = {
   globalStats: {},
   bustedAtArray: []
 };
+
+const WHALE_THRESHOLD = 50000;
+
+const MIRROR_BINS = [
+  { id: 0, label: "≤ 1,00×", sub: "Instantâneo", under2: true, instant: true, test: v => v <= 1.0 },
+  { id: 1, label: "1,01–1,20×", sub: "Muito baixo", under2: true, instant: false, test: v => v > 1.0 && v < 1.2 },
+  { id: 2, label: "1,20–1,50×", sub: "Baixo", under2: true, instant: false, test: v => v >= 1.2 && v < 1.5 },
+  { id: 3, label: "1,50–2,00×", sub: "Abaixo de 2×", under2: true, instant: false, test: v => v >= 1.5 && v < 2.0 },
+  { id: 4, label: "2,00–3,00×", sub: "Moderado", under2: false, instant: false, test: v => v >= 2.0 && v < 3.0 },
+  { id: 5, label: "3,00–5,00×", sub: "Alto", under2: false, instant: false, test: v => v >= 3.0 && v < 5.0 },
+  { id: 6, label: "5,00–10,00×", sub: "Muito alto", under2: false, instant: false, test: v => v >= 5.0 && v < 10.0 },
+  { id: 7, label: "10,00×+", sub: "Extremo", under2: false, instant: false, test: v => v >= 10.0 }
+];
+
+function getBinIndex(val) {
+  for (let i = 0; i < MIRROR_BINS.length; i++) {
+    if (MIRROR_BINS[i].test(val)) return i;
+  }
+  return MIRROR_BINS.length - 1;
+}
+
+function deterministicJitter(username, n) {
+  if (n >= 10) return 0;
+  let h = 2166136261;
+  for (let i = 0; i < username.length; i++) {
+    h ^= username.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let frac = (h >>> 0) / 4294967295;
+  return (frac * 2 - 1) * 1.25;
+}
+
+function calcMedian(arr) {
+  if (!arr.length) return null;
+  let sorted = [...arr].sort((a, b) => a - b);
+  let mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
 
 function cleanNum(val, fallback = 0) {
   if (val === undefined || val === null) return fallback;
@@ -26,7 +64,12 @@ function parseRow(d) {
 
   let bet = cleanNum(d.Bet, 0);
   let rawProfit = d.Profit ? String(d.Profit).trim() : "NA";
-  
+  let rawCashedOut = d.CashedOut ? String(d.CashedOut).trim() : "NA";
+
+  let cashedOut = (rawCashedOut === "NA" || rawCashedOut === "" || isNaN(Number(rawCashedOut)))
+    ? null
+    : Number(rawCashedOut);
+
   let profit;
   if (rawProfit === "NA" || rawProfit === "" || isNaN(Number(rawProfit))) {
     profit = -Math.abs(bet);
@@ -34,15 +77,11 @@ function parseRow(d) {
     profit = Number(rawProfit);
   }
 
-  let rawCashedOut = d.CashedOut ? String(d.CashedOut).trim() : "NA";
-  let cashedOut = (rawCashedOut === "NA" || rawCashedOut === "" || isNaN(Number(rawCashedOut))) 
-    ? null 
-    : Number(rawCashedOut);
-
   let bustedAt = cleanNum(d.BustedAt, 1);
+  let fullDate = d.PlayDate ? String(d.PlayDate).trim() : "";
   let playDate = null;
-  if (d.PlayDate && typeof d.PlayDate === "string") {
-    playDate = d.PlayDate.includes("T") ? d.PlayDate.split("T")[0] : d.PlayDate.split(" ")[0];
+  if (fullDate) {
+    playDate = fullDate.includes("T") ? fullDate.split("T")[0] : fullDate.split(" ")[0];
   }
 
   return {
@@ -53,100 +92,61 @@ function parseRow(d) {
     profit: profit,
     cashedOut: cashedOut,
     bustedAt: bustedAt,
-    playDate: playDate
+    playDate: playDate,
+    fullDate: fullDate
   };
 }
 
 function processBustabitData(rows) {
-  rows.sort((a, b) => a.id - b.id);
+  rows.sort((a, b) => (a.fullDate < b.fullDate ? -1 : a.fullDate > b.fullDate ? 1 : a.id - b.id));
 
-  let bins = [
-    { label: "1.00x Instantâneo", min: 1.0, max: 1.01, under2: true, instant: true, count: 0 },
-    { label: "1.01x - 1.99x", min: 1.01, max: 2.0, under2: true, instant: false, count: 0 },
-    { label: "2.00x - 4.99x", min: 2.0, max: 5.0, under2: false, instant: false, count: 0 },
-    { label: "5.00x - 9.99x", min: 5.0, max: 10.0, under2: false, instant: false, count: 0 },
-    { label: "10.00x - 49.99x", min: 10.0, max: 50.0, under2: false, instant: false, count: 0 },
-    { label: "50.00x+", min: 50.0, max: Infinity, under2: false, instant: false, count: 0 }
-  ];
+  let roundsMap = new Map();
+  let coAll = [];
+  let coNoWhale = [];
+  let winRois = [];
+  let datesSet = new Set();
 
-  let totalRounds = rows.length;
+  let totalBets = rows.length;
   let totalBetSum = 0;
   let totalProfitSum = 0;
+  let nonWhalesProfit = 0;
+  let whaleBets = 0;
   let winsCount = 0;
   let lossesCount = 0;
-  let nonWhalesProfit = 0;
-  let bustsUnder2Count = 0;
-  let instantBustsCount = 0;
-  let bustedAtValues = [];
+
+  let dailyMapWithWhales = {};
+  let dailyMapWithoutWhales = {};
+  let playerMap = {};
 
   rows.forEach(r => {
-    bustedAtValues.push(r.bustedAt);
-
-    if (r.bustedAt <= 1.01) {
-      bins[0].count++;
-      instantBustsCount++;
-    } else if (r.bustedAt < 2.0) {
-      bins[1].count++;
-    } else if (r.bustedAt < 5.0) {
-      bins[2].count++;
-    } else if (r.bustedAt < 10.0) {
-      bins[3].count++;
-    } else if (r.bustedAt < 50.0) {
-      bins[4].count++;
-    } else {
-      bins[5].count++;
-    }
+    roundsMap.set(r.gameId, r.bustedAt);
+    if (r.playDate) datesSet.add(r.playDate);
 
     totalBetSum += r.bet;
     totalProfitSum += r.profit;
-    if (r.profit > 0) winsCount++;
-    else lossesCount++;
 
-    if (r.bet <= 50000) {
+    if (r.bet > WHALE_THRESHOLD) {
+      whaleBets++;
+    } else {
       nonWhalesProfit += r.profit;
     }
 
-    if (r.bustedAt < 2.0) {
-      bustsUnder2Count++;
+    if (r.cashedOut !== null) {
+      winsCount++;
+      coAll.push(r.cashedOut);
+      if (r.bet > 0) winRois.push((r.profit / r.bet) * 100);
+      if (r.bet <= WHALE_THRESHOLD) coNoWhale.push(r.cashedOut);
+    } else {
+      lossesCount++;
     }
-  });
 
-  DATA.bustedAtArray = bustedAtValues;
-
-  DATA.periodsRaw.all.hist = bins.map(b => ({
-    ...b,
-    pct: totalRounds > 0 ? (b.count / totalRounds) * 100 : 0
-  }));
-
-  // Séries temporais: com baleias vs sem baleias (≤ 50.000 bits)
-  let dailyMapWithWhales = {};
-  let dailyMapWithoutWhales = {};
-
-  rows.forEach(r => {
-    if (!r.playDate) return;
-    dailyMapWithWhales[r.playDate] = (dailyMapWithWhales[r.playDate] || 0) + r.profit;
-    if (r.bet <= 50000) {
-      dailyMapWithoutWhales[r.playDate] = (dailyMapWithoutWhales[r.playDate] || 0) + r.profit;
+    if (r.playDate) {
+      dailyMapWithWhales[r.playDate] = (dailyMapWithWhales[r.playDate] || 0) + r.profit;
+      if (r.bet <= WHALE_THRESHOLD) {
+        dailyMapWithoutWhales[r.playDate] = (dailyMapWithoutWhales[r.playDate] || 0) + r.profit;
+      }
     }
-  });
 
-  let sortedDates = Object.keys(dailyMapWithWhales).sort();
-  let accWith = 0;
-  let accWithout = 0;
-
-  DATA.periodsRaw.all.dailyWithWhales = sortedDates.map(date => {
-    accWith += dailyMapWithWhales[date] || 0;
-    return { date: date, cum: accWith };
-  });
-
-  DATA.periodsRaw.all.dailyWithoutWhales = sortedDates.map(date => {
-    accWithout += dailyMapWithoutWhales[date] || 0;
-    return { date: date, cum: accWithout };
-  });
-
-  // Agrupamento por jogador
-  let playerMap = {};
-  rows.forEach(r => {
     if (!playerMap[r.username]) {
       playerMap[r.username] = {
         username: r.username,
@@ -155,30 +155,93 @@ function processBustabitData(rows) {
         balance: 0,
         wins: 0,
         losses: 0,
+        minBet: Infinity,
         maxBet: 0,
         cashedOutList: [],
         bets: []
       };
     }
+
     let p = playerMap[r.username];
     p.games += 1;
     p.totalBet += r.bet;
     p.balance += r.profit;
-    if (r.profit > 0) p.wins += 1;
-    else p.losses += 1;
+    if (r.cashedOut !== null) {
+      p.wins += 1;
+      p.cashedOutList.push(r.cashedOut);
+    } else {
+      p.losses += 1;
+    }
+    if (r.bet < p.minBet) p.minBet = r.bet;
     if (r.bet > p.maxBet) p.maxBet = r.bet;
-    if (r.cashedOut !== null) p.cashedOutList.push(r.cashedOut);
     p.bets.push(r);
   });
 
+  // Estatísticas ao nível da ronda única (42.152 rondas)
+  let buVals = Array.from(roundsMap.values());
+  DATA.bustedAtArray = buVals;
+  let totalRounds = buVals.length;
+  let zeroBustRounds = 0;
+  let oneBustRounds = 0;
+  let instantBustRounds = 0;
+  let under2BustRounds = 0;
+
+  buVals.forEach(v => {
+    if (v === 0) zeroBustRounds++;
+    if (v === 1) oneBustRounds++;
+    if (v <= 1.0) instantBustRounds++;
+    if (v < 2.0) under2BustRounds++;
+  });
+
+  // 8 Intervalos Espelhados (CashedOut vs BustedAt)
+  let binsOut = MIRROR_BINS.map(b => {
+    let coAllCount = 0;
+    let coNoWhaleCount = 0;
+    let buCount = 0;
+    for (let i = 0; i < coAll.length; i++) if (b.test(coAll[i])) coAllCount++;
+    for (let i = 0; i < coNoWhale.length; i++) if (b.test(coNoWhale[i])) coNoWhaleCount++;
+    for (let i = 0; i < buVals.length; i++) if (b.test(buVals[i])) buCount++;
+
+    return {
+      id: b.id,
+      label: b.label,
+      sub: b.sub,
+      under2: b.under2,
+      instant: b.instant,
+      coAllCount,
+      coAllPct: coAll.length ? (coAllCount / coAll.length) * 100 : 0,
+      coNoWhaleCount,
+      coNoWhalePct: coNoWhale.length ? (coNoWhaleCount / coNoWhale.length) * 100 : 0,
+      buCount,
+      buPct: totalRounds ? (buCount / totalRounds) * 100 : 0
+    };
+  });
+  DATA.periodsRaw.all.bins = binsOut;
+
+  // Séries temporais diárias
+  let sortedDates = Object.keys(dailyMapWithWhales).sort();
+  let accWith = 0;
+  let accWithout = 0;
+  DATA.periodsRaw.all.dailyWithWhales = sortedDates.map(date => {
+    accWith += dailyMapWithWhales[date] || 0;
+    return { date, cum: accWith };
+  });
+  DATA.periodsRaw.all.dailyWithoutWhales = sortedDates.map(date => {
+    accWithout += dailyMapWithoutWhales[date] || 0;
+    return { date, cum: accWithout };
+  });
+
+  // Agregação por Jogador + Loss Chasing global
+  let globalAfterLossUp = 0;
+  let globalAfterLossTotal = 0;
+  let globalAfterWinUp = 0;
+  let globalAfterWinTotal = 0;
+
   let allPlayers = Object.values(playerMap).map(p => {
-    // Ordenar apostas do jogador para calcular mediana e escalada
     let betVals = p.bets.map(b => b.bet).sort((a, b) => a - b);
-    let mid = Math.floor(betVals.length / 2);
-    let medianBet = betVals.length % 2 !== 0 ? betVals[mid] : ((betVals[mid - 1] + betVals[mid]) / 2) || 1;
+    let medianBet = calcMedian(betVals) || 1;
     let escalation = medianBet > 0 ? p.maxBet / medianBet : 1;
 
-    // Trajetória: pico, fundo, esteve positivo e giveback
     let cum = 0, peak = 0, trough = 0, everPositive = false;
     for (let b of p.bets) {
       cum += b.profit;
@@ -188,32 +251,45 @@ function processBustabitData(rows) {
     }
     let givebackPct = peak > 0 ? ((peak - p.balance) / peak) * 100 : 0;
 
-    // Cálculo do Chasing / Martingale após derrotas
     let chases = [];
     let chaseCount = 0;
+    let upLoss = 0;
+    let totLoss = 0;
+
     for (let i = 0; i < p.bets.length - 1; i++) {
       let curr = p.bets[i];
       let nxt = p.bets[i + 1];
-      if (curr.profit < 0 && curr.bet > 0) {
-        let diffPct = ((nxt.bet - curr.bet) / curr.bet) * 100;
-        chases.push(diffPct);
-        if (diffPct >= 50) {
-          chaseCount++;
+      let currWon = curr.cashedOut !== null;
+      if (!currWon) {
+        totLoss++;
+        globalAfterLossTotal++;
+        if (nxt.bet > curr.bet) {
+          upLoss++;
+          globalAfterLossUp++;
         }
+        if (curr.bet > 0) {
+          let diffPct = ((nxt.bet - curr.bet) / curr.bet) * 100;
+          chases.push(diffPct);
+          if (diffPct >= 50) chaseCount++;
+        }
+      } else {
+        globalAfterWinTotal++;
+        if (nxt.bet > curr.bet) globalAfterWinUp++;
       }
     }
-    let avgChase = chases.length > 0 ? (chases.reduce((a, b) => a + b, 0) / chases.length) : 0;
+    let avgChase = chases.length > 0 ? chases.reduce((a, b) => a + b, 0) / chases.length : 0;
 
-    // Multiplicador médio de retirada
-    let avgCashout = p.cashedOutList.length > 0 
-      ? (p.cashedOutList.reduce((a, b) => a + b, 0) / p.cashedOutList.length) 
+    let avgCashout = p.cashedOutList.length > 0
+      ? p.cashedOutList.reduce((a, b) => a + b, 0) / p.cashedOutList.length
       : 1.5;
+
+    let medCo = calcMedian(p.cashedOutList);
+    let medCoBin = medCo !== null ? getBinIndex(medCo) : -1;
 
     let multGroup = "< 2x";
     if (avgCashout >= 5.0) multGroup = "5x+";
     else if (avgCashout >= 2.0) multGroup = "2x - 5x";
 
-    // Tipo de perfil
     let type = "Moderado";
     if (p.totalBet >= 100000 || p.games > 50 || p.maxBet >= 50000) {
       type = "Alto Risco";
@@ -221,8 +297,6 @@ function processBustabitData(rows) {
       type = "Ocasional";
     }
 
-    // Semáforo de Risco Familiar
-    let riskLevel = "Moderado";
     let riskScore = 0;
     if (p.balance < -100000) riskScore += 3;
     else if (p.balance < -10000) riskScore += 2;
@@ -236,74 +310,114 @@ function processBustabitData(rows) {
 
     if (p.maxBet >= 100000) riskScore += 2;
 
+    let riskLevel = "BAIXO";
     if (riskScore >= 6) riskLevel = "CRÍTICO";
     else if (riskScore >= 4) riskLevel = "ELEVADO";
     else if (riskScore >= 2) riskLevel = "MODERADO";
-    else riskLevel = "BAIXO";
+
+    let winRate = p.games > 0 ? (p.wins / p.games) * 100 : 0;
+    let wrPlot = Math.max(-1.25, Math.min(101.25, winRate + deterministicJitter(p.username, p.games)));
+    let roi = p.totalBet > 0 ? (p.balance / p.totalBet) * 100 : 0;
 
     return {
       username: p.username,
       games: p.games,
       totalBet: p.totalBet,
-      avgBet: p.games > 0 ? (p.totalBet / p.games) : 0,
+      avgBet: p.games > 0 ? p.totalBet / p.games : 0,
       medianBet: medianBet,
-      escalation: escalation,
+      minBet: p.minBet === Infinity ? 0 : p.minBet,
       maxBet: p.maxBet,
+      escalation: escalation,
       balance: p.balance,
+      roi: roi,
       peak: peak,
       trough: trough,
       everPositive: everPositive,
       givebackPct: givebackPct,
       wins: p.wins,
       losses: p.losses,
-      winRate: p.games > 0 ? (p.wins / p.games) * 100 : 0,
+      winRate: winRate,
+      wrPlot: wrPlot,
       avgCashout: avgCashout,
+      medCo: medCo,
+      medCoBin: medCoBin,
       multGroup: multGroup,
       type: type,
       riskLevel: riskLevel,
       riskScore: riskScore,
       chasePct: avgChase,
-      chaseCount: chaseCount
+      chaseCount: chaseCount,
+      upLoss: upLoss,
+      totLoss: totLoss,
+      hasWhale: p.maxBet > WHALE_THRESHOLD
     };
   });
 
+  allPlayers.sort((a, b) => (b.games - a.games) || (Math.abs(b.balance) - Math.abs(a.balance)));
   DATA.playersRaw = allPlayers;
 
   let totalPlayers = allPlayers.length;
   let losingPlayers = allPlayers.filter(p => p.balance < 0).length;
   let winningPlayers = allPlayers.filter(p => p.balance > 0).length;
   let neutralPlayers = allPlayers.filter(p => p.balance === 0).length;
-
-  let regularPlayers = allPlayers.filter(p => p.games >= 5);
-  let regularLosingPct = regularPlayers.length > 0 
-    ? (regularPlayers.filter(p => p.balance < 0).length / regularPlayers.length) * 100 
+  let regularPlayers = allPlayers.filter(p => p.games >= 20);
+  let regularLosingPct = regularPlayers.length > 0
+    ? (regularPlayers.filter(p => p.balance < 0).length / regularPlayers.length) * 100
     : 0;
+  let trapPlayersCount = allPlayers.filter(p => p.games >= 20 && p.winRate >= 50 && p.balance < 0).length;
+  let active50Count = allPlayers.filter(p => p.games >= 20 && p.winRate >= 50).length;
 
   let sortedLosers = [...allPlayers].sort((a, b) => a.balance - b.balance);
   let sortedWinners = [...allPlayers].sort((a, b) => b.balance - a.balance);
 
+  let medCashout = calcMedian(coAll) || 1.2;
+  let medWinRoi = calcMedian(winRois) || 20;
+  let under150CashoutPct = coAll.length ? (coAll.filter(v => v < 1.5).length / coAll.length) * 100 : 0;
+
   DATA.globalStats = {
-    totalRounds: totalRounds,
+    totalBets,
+    totalRounds,
+    totalPlayers,
+    wins: winsCount,
+    losses: lossesCount,
     totalBet: totalBetSum,
     totalProfit: totalProfitSum,
-    winRate: totalRounds > 0 ? (winsCount / totalRounds) * 100 : 0,
-    lossRate: totalRounds > 0 ? (lossesCount / totalRounds) * 100 : 0,
-    bustsUnder2Pct: totalRounds > 0 ? (bustsUnder2Count / totalRounds) * 100 : 0,
-    instantBustsPct: totalRounds > 0 ? (instantBustsCount / totalRounds) * 100 : 0,
-    instantBustsCount: instantBustsCount,
-    nonWhalesProfit: nonWhalesProfit,
-    totalPlayers: totalPlayers,
-    losingPlayers: losingPlayers,
-    winningPlayers: winningPlayers,
-    neutralPlayers: neutralPlayers,
-    losingPlayersPct: totalPlayers > 0 ? (losingPlayers / totalPlayers) * 100 : 0,
-    winningPlayersPct: totalPlayers > 0 ? (winningPlayers / totalPlayers) * 100 : 0,
-    regularLosingPct: regularLosingPct,
+    nonWhalesProfit,
+    whaleBets,
+    noWhaleBets: totalBets - whaleBets,
+    whalePct: totalBets ? (whaleBets / totalBets) * 100 : 0,
+    winRate: totalBets ? (winsCount / totalBets) * 100 : 0,
+    lossRate: totalBets ? (lossesCount / totalBets) * 100 : 0,
+    medCashout,
+    medWinRoi,
+    under150CashoutPct,
+    bustsUnder2Pct: totalRounds ? (under2BustRounds / totalRounds) * 100 : 0,
+    under2BustRounds,
+    instantBustRounds,
+    instantBustPct: totalRounds ? (instantBustRounds / totalRounds) * 100 : 0,
+    zeroBustRounds,
+    oneBustRounds,
+    losingPlayers,
+    winningPlayers,
+    neutralPlayers,
+    losingPlayersPct: totalPlayers ? (losingPlayers / totalPlayers) * 100 : 0,
+    winningPlayersPct: totalPlayers ? (winningPlayers / totalPlayers) * 100 : 0,
+    regularPlayersCount: regularPlayers.length,
+    regularLosingPct,
+    trapPlayersCount,
+    active50Count,
+    globalAfterLossUp,
+    globalAfterLossTotal,
+    globalAfterLossPct: globalAfterLossTotal ? (globalAfterLossUp / globalAfterLossTotal) * 100 : 0,
+    globalAfterWinPct: globalAfterWinTotal ? (globalAfterWinUp / globalAfterWinTotal) * 100 : 0,
+    dateStart: sortedDates[0] || "2016-10-31",
+    dateEnd: sortedDates[sortedDates.length - 1] || "2016-12-10",
+    uniqueDates: datesSet.size,
     topLoser: sortedLosers[0] || null,
     topWinner: sortedWinners[0] || null
   };
 
-  // Histórico jogo a jogo por jogador com anotação de Loss Chasing
+  // Histórico cronológico jogo a jogo por jogador
   DATA.gameHistories = {};
   Object.keys(playerMap).forEach(username => {
     let pGames = playerMap[username].bets;
@@ -311,24 +425,31 @@ function processBustabitData(rows) {
     DATA.gameHistories[username] = pGames.map((g, i) => {
       cumBalance += g.profit;
       let prevGame = i > 0 ? pGames[i - 1] : null;
+      let prevWon = prevGame ? prevGame.cashedOut !== null : true;
       let isChase = false;
       let chaseMultiplier = 1;
-      if (prevGame && prevGame.profit < 0 && g.bet > prevGame.bet) {
+      let risePct = 0;
+
+      if (prevGame && !prevWon && g.bet > prevGame.bet) {
         isChase = true;
-        chaseMultiplier = prevGame.bet > 0 ? (g.bet / prevGame.bet) : 1;
+        chaseMultiplier = prevGame.bet > 0 ? g.bet / prevGame.bet : 1;
+        risePct = prevGame.bet > 0 ? ((g.bet - prevGame.bet) / prevGame.bet) * 100 : 0;
       }
 
       return {
         idx: i + 1,
+        gameId: g.gameId,
         bet: g.bet,
         profit: g.profit,
-        won: g.profit > 0,
+        won: g.cashedOut !== null,
         cum: cumBalance,
         bustedAt: g.bustedAt,
         cashedOut: g.cashedOut,
         date: g.playDate,
-        isChase: isChase,
-        chaseMultiplier: chaseMultiplier
+        shortDate: g.fullDate ? g.fullDate.slice(0, 16).replace("T", " ") : (g.playDate || ""),
+        isChase,
+        chaseMultiplier,
+        risePct
       };
     });
   });
@@ -339,7 +460,6 @@ function processBustabitData(rows) {
 }
 
 function loadCsvData() {
-  // Tenta carregar localmente ou da pasta mãe
   d3.csv("bustabit.csv", parseRow).then(rows => {
     processBustabitData(rows);
   }).catch(() => {
@@ -347,6 +467,8 @@ function loadCsvData() {
       processBustabitData(rows);
     }).catch(err => {
       console.error("Erro ao carregar o CSV bustabit.csv:", err);
+      const banner = document.getElementById("load-error-banner");
+      if (banner) banner.style.display = "flex";
     });
   });
 }

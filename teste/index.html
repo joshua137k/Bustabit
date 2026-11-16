@@ -1,174 +1,284 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bustabit · Diagnóstico e Apoio Familiar (The House Always Wins)</title>
-  <link rel="stylesheet" href="css/style.css?v=5" />
+  <title>Bustabit · Diagnóstico Empírico e Apoio Familiar</title>
+  <link rel="stylesheet" href="css/style.css?v=6" />
   <script src="js/vendor/d3.v7.min.js"></script>
 </head>
 <body>
 
-  <div class="container">
-    <header>
-      <div class="header-brand">
-        <div>
-          <div class="header-kicker">Visualização de Informação · Análise Empírica</div>
-          <h1>Bustabit · Diagnóstico e Apoio Familiar</h1>
-          <div class="subtitle">Análise de 50.000 rondas reais para familiares de apostadores</div>
-          <div class="authors">Joshua Dourado (115799) & Alexandre Sousa (119030) · Universidade de Aveiro</div>
+  <!-- CABEÇALHO INSTITUCIONAL INSPIRADO NO RELATÓRIO SRIJ 2T 2026 -->
+  <header class="srij-topbar">
+    <div class="srij-topbar-inner">
+      <div class="srij-meta-row">
+        <div class="srij-brand">
+          <div class="srij-logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="2" y="13" width="4" height="8" rx="1" fill="#7ab0d6"/>
+              <rect x="8.5" y="9" width="4" height="12" rx="1" fill="#245c8c"/>
+              <rect x="15" y="4" width="4" height="17" rx="1" fill="#132a46"/>
+              <path d="M16 4l4 0 0 4" stroke="#c2410c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>BUSTABIT</span>
+          </div>
+          <span class="srij-page-sep">|</span>
+          <span id="header-page-num" class="srij-page-num">01</span>
+          <span class="srij-page-sep">|</span>
+          <div class="srij-brand-sub">Diagnóstico e Apoio Familiar · Joshua Dourado (115799) &amp; Alexandre Sousa (119030) · UA</div>
+        </div>
+
+        <div class="srij-context-right">
+          <div class="srij-breadcrumb">Atividade Empírica de Jogo <em>Crash</em> / <strong>50.000 Apostas Reais</strong></div>
+          <div class="header-actions">
+            <button type="button" id="btn-active-player" class="pill-btn player-badge-btn" onclick="openProfile(activeProfileUser)" title="Ir diretamente para o Raio-X deste jogador">
+              Raio-X ativo: Alexy
+            </button>
+            <button type="button" id="btn-toggle-cb" class="btn-secondary" onclick="toggleColorblindMode()" title="Alternar para paleta Okabe-Ito segura para daltonismo">
+              Modo Daltonismo
+            </button>
+            <button type="button" class="btn-secondary" onclick="openGameModal()">Como funciona</button>
+            <button type="button" class="btn-primary" onclick="openSupportModal()">Linhas de apoio</button>
+          </div>
         </div>
       </div>
 
-      <nav>
-        <button id="btn-tab-overview" class="active" onclick="showScreen('overview')">
-          1. Diagnóstico Inicial
-        </button>
-        <button id="btn-tab-players" onclick="showScreen('players')">
-          2. Quem Perde Mais
-        </button>
-        <button id="btn-tab-profile" onclick="showScreen('profile')">
-          3. Raio-X do Jogador
-        </button>
-      </nav>
-    </header>
-
-    <!-- ENQUADRAMENTO COMPACTO -->
-    <div class="family-banner">
-      <div class="family-banner-content">
-        <p>50.000 rondas reais · Foco: apoio a familiares de apostadores</p>
+      <div class="srij-nav">
+        <nav class="tablist" role="tablist" aria-label="Secções da análise">
+          <button id="btn-tab-overview" class="active" role="tab" aria-selected="true" onclick="showScreen('overview')">
+            <span class="tab-badge">1</span> Diagnóstico Inicial
+          </button>
+          <button id="btn-tab-players" role="tab" aria-selected="false" onclick="showScreen('players')">
+            <span class="tab-badge">2</span> Todos os 4.149 Jogadores
+          </button>
+          <button id="btn-tab-profile" role="tab" aria-selected="false" onclick="showScreen('profile')">
+            <span class="tab-badge">3</span> Raio-X do Jogador
+          </button>
+        </nav>
       </div>
-      <div class="family-banner-actions">
-        <button class="btn-primary" onclick="openSupportModal()">Linhas de apoio</button>
-        <button class="btn-secondary" onclick="openGameModal()">Como funciona</button>
-        <button id="btn-toggle-cb" class="btn-secondary" onclick="toggleColorblindMode()">Modo daltonismo</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- AVISO DE ERRO DE CARREGAMENTO CSV (SE ABERTO VIA FILE://) -->
+    <div id="load-error-banner" class="srij-info-strip warn" style="display:none;">
+      <div class="srij-info-left">
+        <span class="srij-i-circle">!</span>
+        <span><strong>Não foi possível carregar <code>bustabit.csv</code> diretamente.</strong> Para evitar bloqueios CORS do navegador, execute um servidor local na pasta (ex.: <code>python -m http.server</code> ou VS Code Live Server).</span>
       </div>
     </div>
 
     <!-- ==================================================== -->
-    <!-- 1. DIAGNÓSTICO INICIAL -->
+    <!-- 1. DIAGNÓSTICO INICIAL (OVERVIEW - SHNEIDERMAN) -->
     <!-- ==================================================== -->
     <section id="screen-overview" class="screen active">
-      
-      <!-- 4 MÉTRICAS CENTRAIS -->
-      <div class="questions-grid">
-        <div class="question-card info">
+      <div class="section-heading">
+        <h2><span class="sec-num">1</span><span class="sec-pipe">|</span>Resumo e Porque o Dinheiro Desaparece</h2>
+      </div>
+      <p class="section-lead">
+        «Ele diz que ganha a maioria das vezes.» No Bustabit, o multiplicador arranca em <strong>1,00×</strong> e corta de forma imprevisível.
+        Como muitos apostadores saem cedo para assegurar pequenos ganhos, vencem várias rondas seguidas — mas uma única derrota apaga o lucro de várias vitórias.
+      </p>
+
+      <!-- BLOCO TWO-TONE ESTILO PÁGINA 3 DO RELATÓRIO SRIJ 2T 2026 -->
+      <div class="srij-summary-split">
+        <div class="summary-left-grey">
           <div>
-            <div class="kpi-top">
-              <span class="q-title">Quem ganha?</span>
-              <button class="info-i-btn" onclick="openKpiModal('q1')" title="Explicação" aria-label="Explicação Quem ganha">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
-            </div>
-            <div class="q-stat text-dark"><span id="q1-winner-pct">&lt; 1%</span> <span style="font-size:13px; font-weight:500; color:var(--muted);">regulares</span></div>
+            <div class="summary-block-title">Âmbito Empírico da Amostra</div>
+            <div class="summary-block-sub">Registos públicos reais (<span id="ov-date-range">Outubro – Dezembro 2016</span>)</div>
           </div>
-          <div class="q-footer"><span>Apenas 1 baleia atípica</span></div>
+
+          <div class="ring-metrics-row">
+            <div class="ring-badge">
+              <div id="ov-ring-bets" class="ring-val">50,0k</div>
+              <div class="ring-lbl">Apostas<br>Reais</div>
+            </div>
+            <div class="ring-badge sky">
+              <div id="ov-ring-players" class="ring-val">4.149</div>
+              <div class="ring-lbl">Jogadores<br>Únicos</div>
+            </div>
+            <div class="summary-side-stats">
+              <div><strong id="ov-unique-rounds">42.152</strong> rondas únicas analisadas</div>
+              <div><strong id="ov-win-rate">54,3%</strong> terminam em vitória (saída mediana <strong id="ov-med-co">1,20×</strong>)</div>
+              <div><strong id="ov-loss-rate">45,7%</strong> terminam em derrota total (<strong>−100%</strong>)</div>
+            </div>
+          </div>
+
+          <div class="summary-bullets">
+            <div class="summary-bullet">
+              <span class="circle-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l4-4 3 3 4-5"/></svg>
+              </span>
+              <span id="ov-bullet-nowhale">Nos <strong>99,0%</strong> das apostas comuns (&le;50k bits), o saldo coletivo afunda para <strong class="text-loss">−1,29M bits</strong>.</span>
+            </div>
+            <div class="summary-bullet">
+              <span class="circle-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5l2 1.5"/></svg>
+              </span>
+              <span id="ov-bullet-instant"><strong>889 rondas (2,1%)</strong> rebentam instantaneamente logo a <strong>&le; 1,00×</strong> — onde é matematicamente impossível sair.</span>
+            </div>
+          </div>
         </div>
 
-        <div class="question-card danger">
+        <div class="summary-right-blue">
           <div>
-            <div class="kpi-top">
-              <span class="q-title">Quem perde?</span>
-              <button class="info-i-btn" onclick="openKpiModal('q2')" title="Explicação" aria-label="Explicação Quem perde">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
-            </div>
-            <div class="q-stat text-loss"><span id="q2-loss-balance">-1.29M</span> <span style="font-size:13px; font-weight:500;">bits</span></div>
+            <div class="summary-block-title">Diagnóstico em 4 Respostas para a Família</div>
+            <div class="summary-block-sub">Clique em <strong>i</strong> em cada indicador para ver a explicação detalhada</div>
           </div>
-          <div class="q-footer"><span>99% dos jogadores comuns</span></div>
-        </div>
 
-        <div class="question-card warning">
-          <div>
-            <div class="kpi-top">
-              <span class="q-title">Quem perde mais?</span>
-              <button class="info-i-btn" onclick="openKpiModal('q3')" title="Explicação" aria-label="Explicação Quem perde mais">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
+          <div class="diag-kpi-grid">
+            <div class="diag-kpi-item">
+              <div class="kpi-top">
+                <span class="q-title">Quem ganha?</span>
+                <button class="info-i-btn" onclick="openKpiModal('q1')" title="Explicação" aria-label="Explicação Quem ganha">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="q-stat text-win"><span id="q1-winner-pct">12,1%</span> <span style="font-size:12px; font-weight:500; color:var(--muted);">habituais (&ge;20j)</span></div>
+              <div class="q-footer"><span>Apenas 1 baleia atípica (+3,18M)</span></div>
             </div>
-            <div class="q-stat text-loss"><span id="q3-top-loser-val">-1.47M</span> <span style="font-size:13px; font-weight:500;">bits</span></div>
-          </div>
-          <div class="q-footer"><span id="q3-top-loser-user">Alexy (-1.47M bits)</span></div>
-        </div>
 
-        <div class="question-card dark">
-          <div>
-            <div class="kpi-top">
-              <span class="q-title">Porque perde?</span>
-              <button class="info-i-btn" onclick="openKpiModal('q4')" title="Explicação" aria-label="Explicação Porque perde">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
+            <div class="diag-kpi-item">
+              <div class="kpi-top">
+                <span class="q-title">Quem perde?</span>
+                <button class="info-i-btn" onclick="openKpiModal('q2')" title="Explicação" aria-label="Explicação Quem perde">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="q-stat text-loss"><span id="q2-loss-balance">−1,29M</span> <span style="font-size:12px; font-weight:500;">bits</span></div>
+              <div class="q-footer"><span>99% das jogadas comuns (&le;50k)</span></div>
             </div>
-            <div class="q-stat text-loss"><span id="q4-bust-under2">51.1%</span> <span style="font-size:13px; font-weight:500;">crash &lt; 2x</span></div>
+
+            <div class="diag-kpi-item">
+              <div class="kpi-top">
+                <span class="q-title">Quem perde mais?</span>
+                <button class="info-i-btn" onclick="openKpiModal('q3')" title="Explicação" aria-label="Explicação Quem perde mais">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="q-stat text-loss"><span id="q3-top-loser-val">−1,47M</span> <span style="font-size:12px; font-weight:500;">bits</span></div>
+              <div class="q-footer"><span id="q3-top-loser-user">Alexy (−1,47M bits)</span></div>
+            </div>
+
+            <div class="diag-kpi-item">
+              <div class="kpi-top">
+                <span class="q-title">Porque perde?</span>
+                <button class="info-i-btn" onclick="openKpiModal('q4')" title="Explicação" aria-label="Explicação Porque perde">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="q-stat text-loss"><span id="q4-bust-under2">51,1%</span> <span style="font-size:12px; font-weight:500;">crash &lt; 2×</span></div>
+              <div class="q-footer"><span id="q4-chase-footer">Escalada de aposta após perda</span></div>
+            </div>
           </div>
-          <div class="q-footer"><span>+259% aposta após perda</span></div>
         </div>
       </div>
 
-      <!-- VISUALIZAÇÕES CENTRAIS D3 -->
+      <!-- NOTA SRIJ (i) DE TRANSPARÊNCIA + ALTERNADOR BALEIAS -->
+      <div class="srij-info-strip">
+        <div class="srij-info-left">
+          <span class="srij-i-circle">i</span>
+          <div id="whale-transparency-text">
+            <strong>Transparência dos totais:</strong> a calcular comparação com e sem apostas gigantes (&gt;50.000 bits)...
+          </div>
+        </div>
+        <div class="switch-container">
+          <span style="font-weight:600; color:var(--navy);">Âmbito:</span>
+          <div class="switch-btn-group">
+            <button id="btn-whales-off" class="switch-btn active" onclick="setWhalesFilter(false)">Sem Baleias (&le;50k)</button>
+            <button id="btn-whales-on" class="switch-btn" onclick="setWhalesFilter(true)">Com Baleias (Todas)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- FIG. 1 (INCORPORADA DE TESTE_NOVO): GRÁFICO ESPELHADO DE ASSIMETRIA -->
+      <div class="card-panel">
+        <div class="chart-header">
+          <div>
+            <div class="title-with-info">
+              <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 1 - Onde os jogadores retiram (cima) vs. Onde o jogo rebenta (baixo)</span>
+              <button class="info-i-btn" onclick="openKpiModal('chart-hist')" title="Sobre este gráfico" aria-label="Sobre Fig. 1">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+            <div class="chart-desc">Passe o rato nas barras para ler os detalhes. Clique numa faixa para explorar os jogadores desse perfil na Secção 2.</div>
+          </div>
+          <div class="chart-legend" style="margin:0;">
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--win);"></span> Vitórias: onde o jogador retirou</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> Rondas: onde o jogo rebentou</span>
+          </div>
+        </div>
+
+        <div id="vis-mirror" class="svg-wrap"></div>
+        <div id="vis1-explain-cards" class="explain-grid-3"></div>
+      </div>
+
+      <!-- FIG. 2 & FIG. 3 EM GRELHA DE DUAS COLUNAS -->
       <div class="grid-2">
         <div class="chart-box">
           <div class="chart-header">
-            <div class="title-with-info">
-              <div class="chart-title">Evolução do Saldo Coletivo</div>
-              <button class="info-i-btn" onclick="openKpiModal('chart-cum')" title="Sobre este gráfico" aria-label="Sobre Evolução do Saldo Coletivo">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
-            </div>
-            <div class="switch-container">
-              <div class="switch-btn-group">
-                <button id="btn-whales-off" class="switch-btn active" onclick="setWhalesFilter(false)">Sem Baleias</button>
-                <button id="btn-whales-on" class="switch-btn" onclick="setWhalesFilter(true)">Com Baleias</button>
+            <div>
+              <div class="title-with-info">
+                <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 2 - Evolução do Saldo Coletivo Acumulado</span>
+                <button class="info-i-btn" onclick="openKpiModal('chart-cum')" title="Sobre este gráfico" aria-label="Sobre Evolução do Saldo Coletivo">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
               </div>
+              <div class="chart-desc">Trajetória diária dos ganhos e perdas da amostra</div>
             </div>
           </div>
-
           <div class="chart-legend">
-            <span class="legend-item"><span class="legend-line" style="background:#0f172a;"></span> Saldo</span>
+            <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Saldo acumulado</span>
             <span class="legend-item"><span class="legend-line-dashed"></span> Equilíbrio (0 bits)</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:var(--loss); opacity:0.25;"></span> Prejuízo</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--loss); opacity:0.25;"></span> Prejuízo acumulado</span>
           </div>
-          <div id="vis-cumulative"></div>
+          <div id="vis-cumulative" class="svg-wrap"></div>
         </div>
 
         <div class="chart-box">
           <div class="chart-header">
-            <div class="title-with-info">
-              <div class="chart-title">Multiplicadores de Crash</div>
-              <button class="info-i-btn" onclick="openKpiModal('chart-hist')" title="Sobre este gráfico" aria-label="Sobre Multiplicadores de Crash">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-              </button>
+            <div>
+              <div class="title-with-info">
+                <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 3 - Saldo Médio por Frequência de Jogo</span>
+                <button class="info-i-btn" onclick="openKpiModal('chart-tiers')" title="Sobre este gráfico" aria-label="Sobre Saldo Médio por Frequência">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="chart-desc">Quem joga mais rondas perde de forma mais acentuada</div>
             </div>
           </div>
-
           <div class="chart-legend">
-            <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> 1.00x (Instantâneo)</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#1e293b;"></span> &lt; 2.00x</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#cbd5e1;"></span> &ge; 2.00x</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> Saldo médio negativo</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--win);"></span> Saldo médio positivo</span>
           </div>
-          <div id="vis-histogram"></div>
+          <div id="vis-tiers" class="svg-wrap"></div>
         </div>
       </div>
 
-      <!-- VISUALIZAÇÃO 3: QUEM PERDE MAIS POR TEMPO DE JOGO -->
-      <div class="chart-box">
-        <div class="chart-header">
-          <div class="title-with-info">
-            <div class="chart-title">Saldo Médio por Frequência de Jogo</div>
-            <button class="info-i-btn" onclick="openKpiModal('chart-tiers')" title="Sobre este gráfico" aria-label="Sobre Saldo Médio por Frequência de Jogo">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-            </button>
-          </div>
+      <div class="srij-info-strip info">
+        <div class="srij-info-left">
+          <span class="srij-i-circle">i</span>
+          <span>Já compreendeu a regra assimétrica do jogo. Avance para explorar todos os <strong>4.149 jogadores reais</strong> e o paradoxo da «Falsa Segurança».</span>
         </div>
-        <div id="vis-tiers"></div>
+        <button type="button" class="btn-primary" onclick="showScreen('players')">
+          Avançar para 2 | Todos os 4.149 Jogadores &rarr;
+        </button>
       </div>
     </section>
 
     <!-- ==================================================== -->
-    <!-- 2. QUEM PERDE MAIS (EXPLORAÇÃO & BRUSHING) -->
+    <!-- 2. TODOS OS 4.149 JOGADORES (ZOOM & FILTER) -->
     <!-- ==================================================== -->
     <section id="screen-players" class="screen">
-      <!-- 4 KPIs de Resumo dos Jogadores -->
+      <div class="section-heading">
+        <h2><span class="sec-num">2</span><span class="sec-pipe">|</span>Análise dos 4.149 Jogadores Reais</h2>
+      </div>
+      <p class="section-lead">
+        Quem ganha mais de metade das vezes sai mesmo a lucrar? Explore todos os jogadores desta amostra, filtre por comportamento ou selecione uma área no gráfico (<em>brush</em>) para analisar o grupo. Clique em qualquer ponto ou linha da tabela para abrir o Raio-X.
+      </p>
+
+      <!-- 4 KPIs GLOBAIS -->
       <div class="kpi-row cols-4">
         <div class="kpi-box">
           <div class="kpi-top">
@@ -177,7 +287,7 @@
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="kpi-top-loser-val" class="kpi-val text-loss">-1.46M bits</div>
+          <div id="kpi-top-loser-val" class="kpi-val text-loss">−1,47M bits</div>
           <div id="kpi-top-loser-user" class="kpi-desc">Alexy (47 jogos)</div>
         </div>
 
@@ -188,171 +298,212 @@
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="kpi-top-winner-val" class="kpi-val text-win">+3.18M bits</div>
+          <div id="kpi-top-winner-val" class="kpi-val text-win">+3,18M bits</div>
           <div id="kpi-top-winner-user" class="kpi-desc">allg1124 (101 jogos)</div>
         </div>
 
         <div class="kpi-box">
           <div class="kpi-top">
-            <span class="kpi-title">Aposta Média</span>
+            <span class="kpi-title">Aposta Média Global</span>
             <button class="info-i-btn" onclick="openKpiModal('avg-bet')" title="Explicação" aria-label="Explicação Aposta Média">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="kpi-avg-bet-val" class="kpi-val">2,935 bits</div>
+          <div id="kpi-avg-bet-val" class="kpi-val">2.935 bits</div>
+          <div class="kpi-desc">Média por jogada na amostra</div>
         </div>
 
         <div class="kpi-box">
           <div class="kpi-top">
-            <span class="kpi-title">Saldo Médio</span>
+            <span class="kpi-title">Saldo Médio / Conta</span>
             <button class="info-i-btn" onclick="openKpiModal('avg-balance')" title="Explicação" aria-label="Explicação Saldo Médio">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="kpi-avg-balance-val" class="kpi-val text-loss">-311 bits</div>
+          <div id="kpi-avg-balance-val" class="kpi-val text-loss">−311 bits</div>
+          <div class="kpi-desc">Expectativa matemática negativa</div>
         </div>
       </div>
 
-      <!-- Barra de Filtros -->
-      <div class="filter-bar">
-        <div>
-          <label for="filter-type">Perfil de Risco:</label>
-          <select id="filter-type" onchange="applyFilters()">
-            <option value="all">Todos os perfis</option>
-            <option value="Alto Risco">Alto Risco (&gt;100k bits ou &gt;50 jogos)</option>
-            <option value="Moderado">Moderado</option>
-            <option value="Ocasional">Ocasional (&lt;10k bits e &lt;10 jogos)</option>
-          </select>
+      <!-- PAINEL DE SEGMENTOS & FILTROS -->
+      <div class="controls-panel">
+        <div class="controls-row">
+          <div class="controls-group">
+            <span class="controls-label">Segmento Rápido:</span>
+            <button type="button" class="pill-btn active" data-segment="all" onclick="setSegmentFilter('all')">Todos os jogadores (4.149)</button>
+            <button type="button" class="pill-btn" data-segment="active" onclick="setSegmentFilter('active')">Habituais &ge;20 jogos</button>
+            <button type="button" class="pill-btn" data-segment="trap" onclick="setSegmentFilter('trap')">Zona de Falsa Segurança (&ge;50% vit. &amp; prejuízo)</button>
+          </div>
+
+          <div class="controls-group">
+            <label class="checkbox-label" title="Separa visualmente empates em 0%, 50% e 100% para jogadores com menos de 10 rondas">
+              <input type="checkbox" id="chk-spread" checked onchange="drawScatter()" />
+              Separar empates (&lt;10 jogos)
+            </label>
+            <button class="btn-reset" onclick="resetFiltersAndBrush()">
+              Limpar Filtros e Brush
+            </button>
+          </div>
         </div>
 
-        <div>
-          <label for="filter-mult">Estratégia Alvo:</label>
-          <select id="filter-mult" onchange="applyFilters()">
-            <option value="all">Todas as estratégias</option>
-            <option value="< 2x">&lt; 2.0x (Conservador alegado)</option>
-            <option value="2x - 5x">2.0x - 5.0x</option>
-            <option value="5x+">&ge; 5.0x (Arriscado)</option>
-          </select>
-        </div>
+        <div class="filter-select-group">
+          <div>
+            <label for="scatter-x-axis">Eixo Horizontal (X):</label>
+            <select id="scatter-x-axis" onchange="drawScatter()">
+              <option value="winRate" selected>Taxa de Vitórias (% Win Rate)</option>
+              <option value="games">Número de Jogos Disputados</option>
+              <option value="totalBet">Volume Total Apostado (Bits)</option>
+            </select>
+          </div>
 
-        <div>
-          <label for="filter-games">Volume de Jogos:</label>
-          <select id="filter-games" onchange="applyFilters()">
-            <option value="all">Todos os volumes</option>
-            <option value="1-10">1 a 10 jogos</option>
-            <option value="10-50">10 a 50 jogos</option>
-            <option value="50+">&gt; 50 jogos</option>
-          </select>
-        </div>
+          <div>
+            <label for="scatter-y-scale">Eixo Vertical (Y):</label>
+            <select id="scatter-y-scale" onchange="drawScatter()">
+              <option value="symlog" selected>Saldo (bits · escala logarítmica symlog)</option>
+              <option value="roi">Retorno médio (% ROI linear)</option>
+              <option value="linear-no-outlier">Saldo Linear (sem outlier +3,18M)</option>
+            </select>
+          </div>
 
-        <div>
-          <label for="scatter-x-axis">Eixo X:</label>
-          <select id="scatter-x-axis" onchange="drawScatter()">
-            <option value="games">Número de Jogos Disputados</option>
-            <option value="totalBet">Volume Total Apostado (Bits)</option>
-          </select>
-        </div>
+          <div>
+            <label for="filter-type">Perfil de Risco:</label>
+            <select id="filter-type" onchange="applyFilters()">
+              <option value="all">Todos os perfis</option>
+              <option value="Alto Risco">Alto Risco (&gt;100k bits ou &gt;50 jogos)</option>
+              <option value="Moderado">Moderado</option>
+              <option value="Ocasional">Ocasional (&lt;10k bits e &lt;10 jogos)</option>
+            </select>
+          </div>
 
-        <div>
-          <label for="scatter-y-scale">Escala Vertical (Y):</label>
-          <select id="scatter-y-scale" onchange="drawScatter()">
-            <option value="symlog" selected>Simétrica (0 no centro - Evidencia Perdas)</option>
-            <option value="linear-no-outlier">Linear (Sem Outlier +3.18M)</option>
-            <option value="linear">Linear Completa</option>
-          </select>
+          <div>
+            <label for="filter-mult">Estratégia Alvo:</label>
+            <select id="filter-mult" onchange="applyFilters()">
+              <option value="all">Todas as estratégias</option>
+              <option value="< 2x">&lt; 2,0× (Conservador alegado)</option>
+              <option value="2x - 5x">2,0× – 5,0×</option>
+              <option value="5x+">&ge; 5,0× (Arriscado)</option>
+            </select>
+          </div>
         </div>
-
-        <button class="btn-reset" onclick="resetFiltersAndBrush()" style="margin-left:auto;">
-          Limpar Filtros e Brush
-        </button>
       </div>
 
-      <!-- Barra de Estatísticas da Seleção por Brush -->
+      <!-- AVISO DE ESCALA HONESTA (SYMLOG) -->
+      <div id="vis2-scale-warning" class="srij-info-strip warn">
+        <div class="srij-info-left">
+          <span class="srij-i-circle">i</span>
+          <span>
+            <strong>Leitura da escala logarítmica (symlog):</strong> a distância visual de <code>1k</code> a <code>10k</code> equivale à de <code>100k</code> a <code>1M</code> para caberem pequenos e grandes apostadores no mesmo gráfico. Mude o Eixo Y para <strong>«Retorno médio (% ROI linear)»</strong> para comparar sem compressão.
+          </span>
+        </div>
+      </div>
+
+      <!-- BANNER DE CROSS-FILTER VINDO DA FIG. 1 -->
+      <div id="vis2-crossfilter-banner" class="srij-info-strip info" style="display:none;">
+        <div class="srij-info-left">
+          <span class="srij-i-circle">i</span>
+          <span id="vis2-crossfilter-text"></span>
+        </div>
+        <button type="button" class="btn-secondary" onclick="clearBinFilter()">Remover filtro de multiplicador</button>
+      </div>
+
+      <!-- BARRA DE ESTATÍSTICAS DA SELEÇÃO (BRUSH / FILTROS) -->
       <div id="selection-kpis-bar" class="selection-kpis">
         <div class="selection-kpi-item">
-          <span class="selection-kpi-label">Jogadores Selecionados</span>
-          <span id="sel-count" class="selection-kpi-val">Todos (4,150)</span>
+          <span class="selection-kpi-label">Jogadores na Seleção</span>
+          <span id="sel-count" class="selection-kpi-val">—</span>
         </div>
         <div class="selection-kpi-item">
           <span class="selection-kpi-label">% Jogadores no Prejuízo</span>
-          <span id="sel-losing-pct" class="selection-kpi-val text-loss">84.2%</span>
+          <span id="sel-losing-pct" class="selection-kpi-val text-loss">—</span>
         </div>
         <div class="selection-kpi-item">
-          <span class="selection-kpi-label">Saldo Médio da Seleção</span>
-          <span id="sel-avg-bal" class="selection-kpi-val text-loss">-311 bits</span>
+          <span class="selection-kpi-label">&ge;50% Vitórias no Prejuízo</span>
+          <span id="sel-paradox-pct" class="selection-kpi-val text-loss">—</span>
         </div>
         <div class="selection-kpi-item">
-          <span class="selection-kpi-label">Aposta Média da Seleção</span>
-          <span id="sel-avg-bet" class="selection-kpi-val">2,935 bits</span>
+          <span class="selection-kpi-label">Saldo Médio / Retorno</span>
+          <span id="sel-avg-bal" class="selection-kpi-val">—</span>
         </div>
       </div>
 
-      <div class="grid-2">
-        <!-- SCATTERPLOT D3 COM BRUSHING -->
+      <!-- WORKSPACE 2 COLUNAS: SCATTER + PAINEL LATERAL -->
+      <div class="vis2-layout">
         <div class="chart-box">
-          <div class="title-with-info">
-            <div class="chart-title">Frequência vs. Saldo Líquido</div>
-            <button class="info-i-btn" onclick="openKpiModal('chart-scatter')" title="Como usar este gráfico" aria-label="Sobre Frequência vs Saldo">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-            </button>
+          <div class="chart-header">
+            <div>
+              <div class="title-with-info">
+                <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 4 - Dispersão de Jogadores (Arraste um retângulo para filtrar)</span>
+                <button class="info-i-btn" onclick="openKpiModal('chart-scatter')" title="Como usar este gráfico" aria-label="Sobre Fig. 4">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+              <div class="chart-desc">Clique em qualquer ponto para abrir o respetivo Raio-X comportamental</div>
+            </div>
           </div>
-          <div class="chart-desc">Arraste para filtrar a tabela</div>
+
           <div class="chart-legend">
             <span class="legend-item">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,11 1,11" fill="var(--loss)"/></svg>
               Alto Risco
             </span>
             <span class="legend-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--accent)"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--win)"/></svg>
               Moderado
             </span>
             <span class="legend-item">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" fill="#94a3b8"/></svg>
               Ocasional
             </span>
-            <span class="legend-item"><span class="legend-line" style="background:#475569;"></span> Linha 0 bits (Acima = Lucro, Abaixo = Prejuízo)</span>
+            <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Linha 0 (Acima = Lucro, Abaixo = Prejuízo)</span>
           </div>
-          <div id="vis-scatter"></div>
+          <div id="vis-scatter" class="svg-wrap"></div>
         </div>
 
-        <!-- TABELA COORDENADA -->
-        <div class="chart-box">
-          <div class="chart-title">Jogadores com Maior Prejuízo na Seleção</div>
-          <div id="table-count" class="chart-desc">A carregar jogadores...</div>
+        <aside class="side-panel" aria-label="Pesquisa e lista coordenada de jogadores">
+          <h4 class="side-section-title">Procurar qualquer jogador (4.149)</h4>
+          <div class="search-box" style="margin-bottom:14px;">
+            <input id="vis2-search" class="search-input" style="flex:1; min-width:0;" list="player-names-datalist" placeholder="Escreva o nome (ex: Alexy)" />
+            <button type="button" class="btn-primary" onclick="triggerPlayerSearch('vis2-search')">Ver</button>
+          </div>
+
+          <h4 class="side-section-title">Casos reais ilustrativos</h4>
+          <div id="vis2-example-chips" class="chip-row"></div>
+
+          <h4 id="table-count" class="side-section-title">Jogadores na seleção (clique p/ Raio-X)</h4>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Jogador</th>
-                  <th>Risco Familiar</th>
+                  <th>Risco</th>
                   <th class="num">Jogos</th>
-                  <th class="num">Apostado</th>
-                  <th class="num">Saldo (Bits)</th>
+                  <th class="num">Vit.</th>
+                  <th class="num">Saldo</th>
                 </tr>
               </thead>
               <tbody id="table-body"></tbody>
             </table>
           </div>
-        </div>
+        </aside>
       </div>
 
       <!-- COMPARAÇÃO DIRETA HEAD-TO-HEAD -->
       <div class="compare-box">
         <div class="title-with-info">
-          <div class="chart-title">Comparação Direta</div>
+          <span class="fig-caption"><span class="fig-tri">&#9660;</span> Comparação Direta entre Jogadores (Lado a Lado)</span>
           <button class="info-i-btn" onclick="openKpiModal('chart-comp')" title="Sobre esta comparação" aria-label="Sobre Comparação Direta">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
           </button>
         </div>
-        
+
         <div class="compare-selectors">
           <div>
-            <label for="select-comp-1" style="font-weight:700; font-size:12px;">Jogador 1:</label>
+            <label for="select-comp-1">Jogador 1:</label>
             <select id="select-comp-1" onchange="updateComparison()"></select>
           </div>
           <span class="compare-vs">vs</span>
           <div>
-            <label for="select-comp-2" style="font-weight:700; font-size:12px;">Jogador 2:</label>
+            <label for="select-comp-2">Jogador 2:</label>
             <select id="select-comp-2" onchange="updateComparison()"></select>
           </div>
         </div>
@@ -371,18 +522,39 @@
     </section>
 
     <!-- ==================================================== -->
-    <!-- 3. RAIO-X DO JOGADOR (PERFIL & SINAIS DE ALERTA) -->
+    <!-- 3. RAIO-X DO JOGADOR (DETAILS ON DEMAND) -->
     <!-- ==================================================== -->
     <section id="screen-profile" class="screen">
-      <div class="profile-toolbar">
-        <label for="select-player" style="font-weight: 700; font-size: 13px;">Escolher Perfil do Jogador:</label>
-        <select id="select-player" onchange="drawPlayerProfile(this.value)"></select>
-        <span style="color:#64748b; font-size:12px; margin-left: 10px;">Casos Críticos de Estudo:</span>
-        <button class="btn-reset" onclick="openProfile('Alexy')">Alexy (-1.46M bits)</button>
-        <button class="btn-reset" onclick="openProfile('inside')">inside (-1.24M bits)</button>
-        <button class="btn-reset" onclick="openProfile('Jlau')">Jlau (-1.07M bits)</button>
-        <button class="btn-reset" onclick="openProfile('maras')">maras (-752k bits)</button>
+      <div class="section-heading">
+        <h2><span class="sec-num">3</span><span class="sec-pipe">|</span>Raio-X Individual do Jogador</h2>
       </div>
+
+      <div class="profile-toolbar">
+        <div class="controls-group">
+          <button type="button" class="btn-secondary" onclick="showScreen('players')">
+            &larr; Voltar aos 4.149 jogadores
+          </button>
+          <div>
+            <label for="prof-search">Procurar qualquer dos 4.149 nomes:</label>
+            <div class="search-box">
+              <input id="prof-search" class="search-input" list="player-names-datalist" placeholder="Escreva um Username..." />
+              <button type="button" class="btn-primary" onclick="triggerPlayerSearch('prof-search')">Abrir Raio-X</button>
+            </div>
+          </div>
+          <div>
+            <label for="select-player">Casos Notáveis:</label>
+            <select id="select-player" onchange="openProfile(this.value)"></select>
+          </div>
+        </div>
+
+        <div>
+          <label>Atalhos Ilustrativos:</label>
+          <div id="vis3-example-chips" class="chip-row" style="margin-bottom:0;"></div>
+        </div>
+      </div>
+
+      <!-- AVISO DE AMOSTRA CURTA (< 5 JOGADAS) -->
+      <div id="vis3-low-n-warning" class="srij-info-strip warn" style="display:none;"></div>
 
       <!-- SEMÁFORO DE RISCO FAMILIAR -->
       <div id="prof-diagnostic" class="profile-diagnostic"></div>
@@ -391,12 +563,13 @@
       <div class="kpi-row">
         <div class="kpi-box">
           <div class="kpi-top">
-            <span class="kpi-title">Rondas</span>
+            <span class="kpi-title">Rondas na Amostra</span>
             <button class="info-i-btn" onclick="openKpiModal('prof-games')" title="Explicação" aria-label="Explicação Rondas">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-games" class="kpi-val">47</div>
+          <div id="prof-games" class="kpi-val">—</div>
+          <div id="prof-dates" class="kpi-desc">—</div>
         </div>
 
         <div class="kpi-box">
@@ -406,7 +579,8 @@
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-total-bet" class="kpi-val">12,216,534 bits</div>
+          <div id="prof-total-bet" class="kpi-val">—</div>
+          <div id="prof-roi-desc" class="kpi-desc">—</div>
         </div>
 
         <div class="kpi-box">
@@ -416,8 +590,8 @@
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-balance" class="kpi-val text-loss">-1,465,228 bits</div>
-          <div id="prof-balance-desc" class="kpi-desc">Prejuízo acumulado</div>
+          <div id="prof-balance" class="kpi-val text-loss">—</div>
+          <div id="prof-balance-desc" class="kpi-desc">—</div>
         </div>
       </div>
 
@@ -429,95 +603,120 @@
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-winrate" class="kpi-val text-win">46.8%</div>
+          <div id="prof-winrate" class="kpi-val text-win">—</div>
+          <div id="prof-medco-desc" class="kpi-desc">—</div>
         </div>
 
         <div class="kpi-box">
           <div class="kpi-top">
-            <span class="kpi-title">Loss Chasing</span>
+            <span class="kpi-title">Loss Chasing (Martingale)</span>
             <button class="info-i-btn" onclick="openKpiModal('prof-chase')" title="Explicação" aria-label="Explicação Loss Chasing">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-chase" class="kpi-val text-loss">+259.3%</div>
+          <div id="prof-chase" class="kpi-val text-loss">—</div>
+          <div id="prof-chase-desc" class="kpi-desc">—</div>
         </div>
 
         <div class="kpi-box">
           <div class="kpi-top">
-            <span class="kpi-title">Maior Aposta</span>
+            <span class="kpi-title">Maior Aposta Única</span>
             <button class="info-i-btn" onclick="openKpiModal('prof-max-bet')" title="Explicação" aria-label="Explicação Maior Aposta">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
-          <div id="prof-max-bet" class="kpi-val">1,000,000 bits</div>
+          <div id="prof-max-bet" class="kpi-val">—</div>
+          <div id="prof-bet-range-desc" class="kpi-desc">—</div>
         </div>
       </div>
 
-      <!-- VISUALIZAÇÃO D3 EIXO-DUPLO: HISTÓRICO RONDA A RONDA -->
-      <div class="chart-box" style="margin-bottom: 24px;">
-        <div class="title-with-info">
-          <div class="chart-title">Aposta vs. Saldo Acumulado (Ronda a Ronda)</div>
-          <button class="info-i-btn" onclick="openKpiModal('chart-prof-games')" title="Explicação" aria-label="Explicação Aposta vs Saldo">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+      <!-- FIG. 5: VISUALIZAÇÃO DUPLA SINCRONIZADA COM MINI-ZOOM (TESTE_NOVO) -->
+      <div class="card-panel">
+        <div class="chart-header">
+          <div>
+            <div class="title-with-info">
+              <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 5 - Quanto arriscou em cada aposta (cima) e o efeito no saldo acumulado (baixo)</span>
+              <button class="info-i-btn" onclick="openKpiModal('chart-prof-games')" title="Explicação" aria-label="Explicação Aposta vs Saldo">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+            <div class="chart-desc">Passe o rato em qualquer jogada para ver valores exatos e alertas de escalada após derrota.</div>
+          </div>
+          <button type="button" id="btn-reset-zoom3" class="btn-secondary" style="display:none;" onclick="resetZoom3()">
+            Ver todas as jogadas
           </button>
         </div>
+
         <div class="chart-legend">
-          <span class="legend-item"><span class="legend-swatch" style="background:var(--win);"></span> Ganhou</span>
-          <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> Perdeu</span>
-          <span class="legend-item"><span class="legend-swatch" style="background:var(--chase);"></span> Martingale</span>
-          <span class="legend-item"><span class="legend-line" style="background:#0f172a;"></span> Saldo Acumulado</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--win);"></span> Vitória sem escalada</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--loss);"></span> Derrota sem escalada</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:var(--chase); border:1px solid var(--navy);"></span> &#9650; Subiu aposta após derrota (Sinal de Alarme)</span>
+          <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Saldo acumulado</span>
         </div>
-        <div id="vis-profile-games"></div>
+        <div id="vis-profile-games" class="svg-wrap"></div>
       </div>
 
-      <!-- VISUALIZAÇÃO D3 INTENÇÃO VS REALIDADE -->
-      <div class="chart-box">
-        <div class="title-with-info">
-          <div class="chart-title">Intenção (Cashed Out) vs. Realidade (Busted At)</div>
-          <button class="info-i-btn" onclick="openKpiModal('chart-prof-cashout')" title="Explicação" aria-label="Explicação Intenção vs Realidade">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
-          </button>
+      <!-- FIG. 6: INTENÇÃO (CASHED OUT) VS REALIDADE (BUSTED AT) -->
+      <div class="card-panel">
+        <div class="chart-header">
+          <div>
+            <div class="title-with-info">
+              <span class="fig-caption"><span class="fig-tri">&#9660;</span> Fig. 6 - Alvo de Retirada (Cashed Out) vs. Ponto de Corte da Banca (Busted At)</span>
+              <button class="info-i-btn" onclick="openKpiModal('chart-prof-cashout')" title="Explicação" aria-label="Explicação Cashed Out vs Busted At">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+            <div class="chart-desc">Compara onde o jogador conseguiu sair (azul/verde) contra onde a ronda rebentou (vermelho/laranja).</div>
+          </div>
+          <div class="chart-legend" style="margin:0;">
+            <span class="legend-item"><span class="legend-dot" style="background:var(--win);"></span> Retirou com ganho</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--loss);"></span> Ponto de crash da banca</span>
+          </div>
         </div>
-        <div class="chart-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:var(--win);"></span> Cashed Out (Ganhou)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--loss);"></span> Busted At (Crash)</span>
-          <span class="legend-item"><span class="legend-line-dashed"></span> Alvo 2.00x</span>
-        </div>
-        <div id="vis-profile-cashedout"></div>
+        <div id="vis-profile-cashedout" class="svg-wrap"></div>
       </div>
     </section>
 
     <footer class="site-footer">
-      <span>Fonte dos dados: Registo público Bustabit (50.000 rondas reais)</span>
+      <span>Fonte dos dados: Registo público Bustabit (<span id="footer-sample-info">50.000 apostas reais · 42.152 rondas · 4.149 jogadores</span>) · Registos <code>NA</code> tratados como perda total (−Bet).</span>
       <span>Visualização de Informação 2026/2027 · Universidade de Aveiro</span>
     </footer>
   </div>
 
+  <!-- AUTOCOMPLETE GLOBAL PARA TODOS OS 4.149 JOGADORES -->
+  <datalist id="player-names-datalist"></datalist>
+
   <!-- MODAL DE LINHAS DE APOIO E GUIA FAMILIAR -->
-  <div id="modal-support" class="modal-backdrop" onclick="closeModalOnBackdrop(event, 'modal-support')">
+  <div id="modal-support" class="modal-backdrop" role="dialog" aria-modal="true" onclick="closeModalOnBackdrop(event, 'modal-support')">
     <div class="modal-box">
       <div class="modal-header">
         <h2>Guia de Apoio para a Família</h2>
-        <button class="modal-close" onclick="closeSupportModal()">&times;</button>
+        <button class="modal-close" onclick="closeSupportModal()" aria-label="Fechar">&times;</button>
       </div>
       <div class="modal-body">
-        <p><strong>Como falar com o seu familiar sobre o Bustabit:</strong></p>
-        <p>1. <strong>Não ataque nem confronte com raiva:</strong> O jogador frequentemente mente por vergonha e culpa. Aborde a conversa focando-se na preocupação com o bem-estar dele e da família.</p>
-        <p>2. <strong>Mostre os dados em vez de discutir opiniões:</strong> Mostre-lhe o gráfico deste painel. Explique que 51% dos jogos crasham antes dos 2x e que o saldo de 99% dos jogadores comuns é de -1.29 milhões de bits no vermelho. O problema não é "falta de sorte", é uma desvantagem matemática intransponível.</p>
-        <p>3. <strong>Proteja as finanças familiares imediatamente:</strong> Estabeleça contas bancárias separadas, altere passwords de acessos a cartões de crédito e carteiras de criptomoedas.</p>
-        
+        <p><strong>Como abordar o seu familiar sobre o Bustabit:</strong></p>
+        <p>1. <strong>Não ataque nem confronte com raiva:</strong> O jogador frequentemente oculta perdas por vergonha e culpa. Foque-se no bem-estar dele e da família.</p>
+        <p>2. <strong>Mostre os dados em vez de discutir opiniões:</strong> Mostre o gráfico da Fig. 1 e os 4.149 jogadores da Secção 2. Explique que 51,1% das rondas cortam antes dos 2,00× e que 99% das jogadas comuns acumulam −1,29M bits negativos.</p>
+        <p>3. <strong>Proteja as finanças familiares imediatamente:</strong> Separe contas bancárias, reveja acessos a cartões de crédito e carteiras digitais.</p>
+
         <p style="margin-top:16px;"><strong>Linhas Telefónicas Gratuitas e Confidenciais de Ajuda:</strong></p>
-        
+
         <div class="helpline-card">
-          <div class="helpline-title">Linha Vida (Portugal · SICAD / Apoio Psicológico a Dependências)</div>
+          <div class="helpline-title">Linha Vida (Portugal · ICAD / Apoio Psicológico a Dependências)</div>
           <div class="helpline-phone">1414</div>
           <div class="helpline-desc">Dias úteis das 10h00 às 18h00. Gratuito, anónimo e confidencial.</div>
         </div>
 
         <div class="helpline-card">
-          <div class="helpline-title">Linha SOS Jogador (Apoio a Jogadores Compulsivos e Familiares)</div>
+          <div class="helpline-title">Linha SOS Jogador (Apoio a Jogadores e Familiares)</div>
           <div class="helpline-phone">968 230 998 / 218 877 755</div>
           <div class="helpline-desc">Aconselhamento especializado e encaminhamento para consultas de cessação de jogo.</div>
+        </div>
+
+        <div class="helpline-card">
+          <div class="helpline-title">Autoexclusão Regulamentada (SRIJ)</div>
+          <div class="helpline-phone">www.srij.turismodeportugal.pt</div>
+          <div class="helpline-desc">Mecanismo legal de autoexclusão de plataformas licenciadas em Portugal (por tempo determinado ou indeterminado).</div>
         </div>
 
         <div class="helpline-card">
@@ -533,21 +732,21 @@
   </div>
 
   <!-- MODAL DE EXPLICAÇÃO DO JOGO -->
-  <div id="modal-game" class="modal-backdrop" onclick="closeModalOnBackdrop(event, 'modal-game')">
+  <div id="modal-game" class="modal-backdrop" role="dialog" aria-modal="true" onclick="closeModalOnBackdrop(event, 'modal-game')">
     <div class="modal-box">
       <div class="modal-header">
         <h2>Como Funciona o Jogo Bustabit?</h2>
-        <button class="modal-close" onclick="closeGameModal()">&times;</button>
+        <button class="modal-close" onclick="closeGameModal()" aria-label="Fechar">&times;</button>
       </div>
       <div class="modal-body">
-        <p><strong>1. A Mecânica:</strong> O Bustabit é um jogo de azar de criptomoedas (*crash gambling*). Em cada ronda, um multiplicador começa em 1.00x e começa a subir. A qualquer momento imprevisível, a curva "rebenta" (Crash).</p>
-        <p><strong>2. O Objetivo do Jogador:</strong> O apostador tenta fazer *Cash Out* antes do crash para recolher o lucro (ex: se apostar 100 bits e sair a 1.20x, ganha 20 bits de lucro).</p>
-        <p><strong>3. A Ilusão Psicológica:</strong> Como o multiplicador sobe gradualmente, muitos apostadores acreditam que sair a valores baixos (ex: 1.10x) é um "ganho garantido e sem risco".</p>
+        <p><strong>1. A Mecânica:</strong> O Bustabit é um jogo de azar (<em>crash gambling</em>). Em cada ronda, um multiplicador começa em 1,00× e sobe até cortar de forma imprevisível (<em>Crash / BustedAt</em>).</p>
+        <p><strong>2. O Objetivo do Jogador:</strong> O apostador tenta fazer <em>Cash Out</em> antes do corte para recolher o ganho (ex.: apostar 100 bits e sair a 1,20× rende +20 bits).</p>
+        <p><strong>3. A Ilusão Psicológica:</strong> Como mais de metade das jogadas termina em pequena vitória, o jogador sente que «ganha quase sempre» e subestima o risco.</p>
         <p><strong>4. A Vantagem Estrutural da Casa (Porque perdem sempre):</strong></p>
         <ul>
-          <li><strong>Crashes a 1.00x instantâneos:</strong> Em rondas a 1.00x, o jogo rebenta no milissegundo zero. É impossível retirar a tempo e o jogador perde 100% da aposta de imediato.</li>
-          <li><strong>51.1% dos jogos terminam abaixo de 2.00x:</strong> Mais de metade das rondas rebentam prematuramente.</li>
-          <li><strong>Assimetria brutal:</strong> Quando ganha, o jogador ganha trocos (+10% a +20%). Quando perde, perde 100% da aposta. São precisas 10 a 20 vitórias seguidas só para cobrir uma única derrota!</li>
+          <li><strong>Crashes &le; 1,00× instantâneos:</strong> Em 889 rondas (2,1%), o jogo corta no arranque. É impossível retirar a tempo e perde-se 100% da aposta.</li>
+          <li><strong>51,1% dos jogos terminam abaixo de 2,00×:</strong> Mais de metade das rondas rebentam prematuramente.</li>
+          <li><strong>Assimetria brutal:</strong> Uma vitória típica rende cerca de +20%, mas uma derrota tira 100%. São precisas ~4 a 5 vitórias seguidas só para recuperar uma única derrota.</li>
         </ul>
       </div>
       <div class="modal-footer">
@@ -557,11 +756,11 @@
   </div>
 
   <!-- MODAL DE INFORMAÇÃO DO KPI -->
-  <div id="modal-kpi" class="modal-backdrop" onclick="closeModalOnBackdrop(event, 'modal-kpi')">
+  <div id="modal-kpi" class="modal-backdrop" role="dialog" aria-modal="true" onclick="closeModalOnBackdrop(event, 'modal-kpi')">
     <div class="modal-box sm">
       <div class="modal-header">
         <h2 id="modal-kpi-title">Informação Detalhada</h2>
-        <button class="modal-close" onclick="closeKpiModal()">&times;</button>
+        <button class="modal-close" onclick="closeKpiModal()" aria-label="Fechar">&times;</button>
       </div>
       <div class="modal-body" id="modal-kpi-content"></div>
       <div class="modal-footer">
@@ -570,8 +769,8 @@
     </div>
   </div>
 
-  <div id="tooltip"></div>
-  <script src="js/openbust.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <div id="tooltip" role="status" aria-live="polite"></div>
+  <script src="js/openbust.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>
