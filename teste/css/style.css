@@ -1088,8 +1088,98 @@ table .num { text-align: right; font-variant-numeric: tabular-nums; }
   color: var(--muted);
 }
 
+/* Aba 2: Estatísticas & Rankings ("Quantos jogadores fizeram mais?") */
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.rank-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.rank-card h4 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 2px;
+}
+
+.rank-card-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.rank-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rank-table th {
+  background: var(--surface-alt);
+  color: var(--navy);
+  padding: 6px 8px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--line);
+}
+
+.rank-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.rank-table tbody tr {
+  cursor: pointer;
+}
+
+.rank-table tbody tr:hover {
+  background: var(--srij-sky-soft);
+}
+
+/* Aba 3: Comparação Direta Colapsável para reduzir complexidade */
+.compare-details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-top: 18px;
+}
+
+.compare-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.compare-summary::-webkit-details-marker { display: none; }
+
+.compare-toggle-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--srij-blue);
+}
+
+.pattern-count-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.78;
+  margin-left: 2px;
+}
+
 @media (max-width: 980px) {
-  .srij-summary-split, .vis2-layout, .grid-2 { grid-template-columns: 1fr; }
+  .srij-summary-split, .vis2-layout, .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .summary-left-grey { border-right: none; border-bottom: 1px solid var(--line); }
   .kpi-row.cols-4, .selection-kpis, .explain-grid-3 { grid-template-columns: 1fr 1fr; }
   .kpi-row.cols-4 .kpi-box:nth-child(2n) { border-right: none; }

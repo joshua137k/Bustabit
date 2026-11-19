@@ -318,6 +318,7 @@ function processBustabitData(rows) {
     let winRate = p.games > 0 ? (p.wins / p.games) * 100 : 0;
     let wrPlot = Math.max(-1.25, Math.min(101.25, winRate + deterministicJitter(p.username, p.games)));
     let roi = p.totalBet > 0 ? (p.balance / p.totalBet) * 100 : 0;
+    let lcRate = totLoss > 0 ? (upLoss / totLoss) * 100 : 0;
 
     return {
       username: p.username,
@@ -349,7 +350,13 @@ function processBustabitData(rows) {
       chaseCount: chaseCount,
       upLoss: upLoss,
       totLoss: totLoss,
-      hasWhale: p.maxBet > WHALE_THRESHOLD
+      lcRate: lcRate,
+      hasWhale: p.maxBet > WHALE_THRESHOLD,
+      isFalseSafety: winRate >= 50 && p.balance < 0,
+      isLossChaser: totLoss >= 3 && lcRate >= 50,
+      isTilt: p.games >= 5 && escalation >= 5,
+      isGiveback: everPositive && p.balance < 0,
+      isUltraSafe: medCo !== null && medCo < 1.3
     };
   });
 
@@ -369,6 +376,11 @@ function processBustabitData(rows) {
 
   let sortedLosers = [...allPlayers].sort((a, b) => a.balance - b.balance);
   let sortedWinners = [...allPlayers].sort((a, b) => b.balance - a.balance);
+  let medianPlayerBalance = calcMedian(allPlayers.map(p => p.balance)) || 0;
+  let withoutTopOutlier = allPlayers.filter(p => p.balance < 2000000);
+  let noTopOutlierMean = withoutTopOutlier.length
+    ? withoutTopOutlier.reduce((s, p) => s + p.balance, 0) / withoutTopOutlier.length
+    : 0;
 
   let medCashout = calcMedian(coAll) || 1.2;
   let medWinRoi = calcMedian(winRois) || 20;
@@ -406,6 +418,8 @@ function processBustabitData(rows) {
     regularLosingPct,
     trapPlayersCount,
     active50Count,
+    medianPlayerBalance,
+    noTopOutlierMean,
     globalAfterLossUp,
     globalAfterLossTotal,
     globalAfterLossPct: globalAfterLossTotal ? (globalAfterLossUp / globalAfterLossTotal) * 100 : 0,
