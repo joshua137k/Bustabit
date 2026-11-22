@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bustabit · Diagnóstico Empírico e Apoio Familiar</title>
-  <link rel="stylesheet" href="css/style.css?v=7" />
+  <link rel="stylesheet" href="css/style.css?v=8" />
   <script src="js/vendor/d3.v7.min.js"></script>
 </head>
 <body>
@@ -34,9 +34,6 @@
           <div class="header-actions">
             <button type="button" id="btn-active-player" class="pill-btn player-badge-btn" onclick="openProfile(activeProfileUser)" title="Ir diretamente para o Raio-X deste jogador">
               Raio-X ativo: Alexy
-            </button>
-            <button type="button" id="btn-toggle-cb" class="btn-secondary" onclick="toggleColorblindMode()" title="Alternar para paleta Okabe-Ito segura para daltonismo">
-              Modo Daltonismo
             </button>
             <button type="button" class="btn-secondary" onclick="openGameModal()">Como funciona</button>
             <button type="button" class="btn-primary" onclick="openSupportModal()">Linhas de apoio</button>
@@ -248,7 +245,7 @@
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
                 </button>
               </div>
-              <div class="chart-desc">Barras mostram a média dos 98% comuns (|saldo| &le; 100k); bolinhas mostram todos os outliers (&gt; 100k) com valor real — clique para abrir o Raio-X</div>
+              <div class="chart-desc">Barras mostram a média em bits dos 98% comuns (|saldo| &le; 100k); bolinhas mostram todos os outliers (&gt; 100k) com valor real — clique para abrir o Raio-X</div>
             </div>
           </div>
           <div class="chart-legend">
@@ -443,7 +440,7 @@
             </button>
           </div>
           <div id="kpi-avg-balance-val" class="kpi-val">+551 bits</div>
-          <div id="kpi-avg-balance-desc" class="kpi-desc">Sem 1 outlier (+3,18M): −216 b/conta</div>
+          <div id="kpi-avg-balance-desc" class="kpi-desc">Sem 1 outlier (+3,18M): −216 bits/conta</div>
         </div>
       </div>
 
@@ -889,6 +886,6 @@
 
   <div id="tooltip" role="status" aria-live="polite"></div>
   <script src="js/openbust.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

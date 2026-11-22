@@ -69,7 +69,6 @@ function hideTooltip() {
 // ==========================================
 let filteredPlayers = [];
 let showWhales = false;
-let isColorblindMode = false;
 let activePattern = "all"; // "all" | "trap" | "chaser" | "tilt" | "giveback" | "active" | "whales" | "ultrasafe"
 let activeBinFilter = null; // id 0..7 vindo da Fig. 1
 let brushSelectedUsernames = null; // Set ou null
@@ -85,30 +84,7 @@ const EXAMPLE_USERS = [
 ];
 
 function getPalette() {
-  return isColorblindMode ? {
-    navy: "#132a46",
-    win: "#0072B2",
-    winSoft: "#6BAED6",
-    winBg: "#EBF5FB",
-    winArea: "rgba(0, 114, 178, 0.12)",
-    winZone: "rgba(0, 114, 178, 0.05)",
-    winTooltip: "#7dd3fc",
-    loss: "#D55E00",
-    lossSoft: "#F39C6B",
-    lossBg: "#FDF2E9",
-    lossArea: "rgba(213, 94, 0, 0.14)",
-    lossZone: "rgba(213, 94, 0, 0.05)",
-    lossTooltip: "#fdba74",
-    instant: "#993D00",
-    chase: "#E69F00",
-    chaseBg: "#FFFBEB",
-    chaseStroke: "#78350F",
-    moderate: "#0072B2",
-    occasional: "#94a3b8",
-    neutral: "#132a46",
-    muted: "#475569",
-    grid: "#dce3ea"
-  } : {
+  return {
     navy: "#132a46",
     win: "#245c8c",
     winSoft: "#7ab0d6",
@@ -132,19 +108,6 @@ function getPalette() {
     muted: "#64748b",
     grid: "#dce3ea"
   };
-}
-
-function toggleColorblindMode() {
-  isColorblindMode = !isColorblindMode;
-  d3.select("body").classed("colorblind-mode", isColorblindMode);
-  const btn = d3.select("#btn-toggle-cb");
-  if (!btn.empty()) {
-    btn.classed("active", isColorblindMode);
-    btn.text(isColorblindMode ? "Modo Padrão (SRIJ)" : "Modo Daltonismo");
-  }
-  const activeTab = d3.select(".tablist button.active");
-  const screenId = activeTab.empty() ? "overview" : activeTab.attr("id").replace("btn-tab-", "");
-  showScreen(screenId);
 }
 
 function drawSrijPillBadge(parent, x, y, text, fill = "#132a46") {
@@ -610,7 +573,7 @@ function drawCumulative() {
   svg.append("g")
     .attr("class", "axis")
     .attr("transform", `translate(${margin.left},0)`)
-    .call(d3.axisLeft(y).ticks(5).tickFormat(d => fmtBitsAxis(d) + " b").tickSize(0).tickPadding(8))
+    .call(d3.axisLeft(y).ticks(5).tickFormat(d => fmtBitsAxis(d)).tickSize(0).tickPadding(8))
     .call(g => g.select(".domain").remove());
 
   const step = Math.max(1, Math.floor(series.length / 8));
@@ -758,7 +721,7 @@ function drawTiersChart() {
     .call(d3.axisBottom(xNeg).tickValues([-1500000, -500000]).tickFormat(d => fmtBitsAxis(d)).tickSize(3).tickPadding(5))
     .call(g => g.select(".domain").remove());
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${height - margin.bottom})`)
-    .call(d3.axisBottom(xCore).tickValues([-1000, -500, 0]).tickFormat(d => d === 0 ? "0 b" : fmtBitsAxis(d)).tickSize(3).tickPadding(5))
+    .call(d3.axisBottom(xCore).tickValues([-1000, -500, 0]).tickFormat(d => d === 0 ? "0" : fmtBitsAxis(d)).tickSize(3).tickPadding(5))
     .call(g => g.select(".domain").remove());
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${height - margin.bottom})`)
     .call(d3.axisBottom(xPos).tickValues([1000000, 3000000]).tickFormat(d => fmtBitsAxis(d)).tickSize(3).tickPadding(5))
@@ -798,7 +761,7 @@ function drawTiersChart() {
       return leftEdge - coreZone[0] > 48 ? "end" : "start";
     })
     .attr("font-size", "10px").attr("font-weight", "700").attr("fill", pal.navy)
-    .text(d => `${fmtBitsShort(d.coreMean)} b`);
+    .text(d => fmtBitsShort(d.coreMean));
 
   // Bolinhas dos Outliers Negativos (< -100k)
   tierData.forEach(t => {
@@ -817,7 +780,7 @@ function drawTiersChart() {
         showTooltip(
           `<div class="tt-title">Outlier Negativo: ${d.username}</div>`
           + `Saldo Real: <strong style="color:${pal.lossTooltip};">${fmtBits(d.balance)}</strong><br>`
-          + `Rondas: ${fmtInt(d.games)} · Apostado: ${fmtInt(d.totalBet)} b<br>`
+          + `Rondas: ${fmtInt(d.games)} · Apostado: ${fmtInt(d.totalBet)} bits<br>`
           + `<span style="color:#cbd5e1;font-size:10.5px;">Clique para abrir Raio-X &rarr;</span>`,
           event
         );
@@ -850,7 +813,7 @@ function drawTiersChart() {
         showTooltip(
           `<div class="tt-title">Outlier Positivo: ${d.username}</div>`
           + `Saldo Real: <strong style="color:${pal.winTooltip};">${fmtBits(d.balance)}</strong><br>`
-          + `Rondas: ${fmtInt(d.games)} · Apostado: ${fmtInt(d.totalBet)} b<br>`
+          + `Rondas: ${fmtInt(d.games)} · Apostado: ${fmtInt(d.totalBet)} bits<br>`
           + `<span style="color:#cbd5e1;font-size:10.5px;">Clique para abrir Raio-X &rarr;</span>`,
           event
         );
@@ -1210,7 +1173,7 @@ function updateSelectionKpis(list) {
     .text(`${fmtInt(paradoxCount)} (${count ? fmtDec((paradoxCount / count) * 100, 1) : "0,0"}%)`);
   d3.select("#sel-avg-bal")
     .attr("class", "selection-kpi-val " + (avgBal < 0 ? "text-loss" : "text-win"))
-    .text(`${fmtBitsShort(avgBal)} b (${fmtSignedDec(weightedRoi, 1)}% ROI)`);
+    .text(`${fmtBitsShort(avgBal)} bits (${fmtSignedDec(weightedRoi, 1)}% ROI)`);
 }
 
 function drawScatter() {
@@ -1529,7 +1492,7 @@ function setupComparisonSelectors() {
 
   const notable = getNotablePlayers();
   notable.forEach(p => {
-    const txt = `${p.username} (${fmtBitsShort(p.balance)} b, ${p.games}j)`;
+    const txt = `${p.username} (${fmtBitsShort(p.balance)} bits, ${p.games}j)`;
     select1.append("option").attr("value", p.username).text(txt);
     select2.append("option").attr("value", p.username).text(txt);
   });
@@ -1563,7 +1526,7 @@ function updateComparison() {
   addRow("Dinheiro Total Apostado", `${fmtInt(p1.totalBet)} bits`, `${fmtInt(p2.totalBet)} bits`);
   addRow("Saldo Líquido", `${fmtBits(p1.balance)} (${fmtSignedDec(p1.roi, 1)}%)`, `${fmtBits(p2.balance)} (${fmtSignedDec(p2.roi, 1)}%)`, p1.balance < 0, p2.balance < 0);
   addRow("Taxa de Vitória (%)", `${fmtDec(p1.winRate, 1)}% (${p1.wins}V / ${p1.losses}D)`, `${fmtDec(p2.winRate, 1)}% (${p2.wins}V / ${p2.losses}D)`);
-  addRow("Aposta Média / Máxima", `${fmtInt(p1.avgBet)} / ${fmtInt(p1.maxBet)} b`, `${fmtInt(p2.avgBet)} / ${fmtInt(p2.maxBet)} b`);
+  addRow("Aposta Média / Máxima", `${fmtInt(p1.avgBet)} / ${fmtInt(p1.maxBet)} bits`, `${fmtInt(p2.avgBet)} / ${fmtInt(p2.maxBet)} bits`);
 
   const lc1 = p1.totLoss > 0 ? `${fmtDec(p1.lcRate, 0)}% (${p1.upLoss}/${p1.totLoss})` : "Sem derrotas";
   const lc2 = p2.totLoss > 0 ? `${fmtDec(p2.lcRate, 0)}% (${p2.upLoss}/${p2.totLoss})` : "Sem derrotas";
@@ -1671,7 +1634,7 @@ function drawPlayerProfile(username) {
     .text(p.totLoss > 0 ? `${fmtDec(p.lcRate, 0)}% (${p.upLoss}/${p.totLoss})` : "Sem derrotas");
   d3.select("#prof-chase-desc").text(`Subida média após perda: ${p.chasePct > 0 ? "+" : ""}${fmtDec(p.chasePct, 1)}%`);
   d3.select("#prof-max-bet").text(`${fmtInt(p.maxBet)} bits`);
-  d3.select("#prof-bet-range-desc").text(`Mínima ${fmtInt(p.minBet)} b · Escalada ${fmtInt(Math.round(betMult))}×`);
+  d3.select("#prof-bet-range-desc").text(`Mínima ${fmtInt(p.minBet)} bits · Escalada ${fmtInt(Math.round(betMult))}×`);
 
   const pal = getPalette();
   const borderColor = p.riskLevel === "CRÍTICO" ? pal.loss : p.riskLevel === "ELEVADO" ? pal.chase : pal.navy;
@@ -1701,8 +1664,8 @@ function drawPlayerProfile(username) {
       <div class="risk-signals-list">
         <div class="risk-signal-item"><span style="color:${p.chasePct > 50 ? pal.loss : pal.win};">&#9679;</span><span>Martingale médio: <strong>${p.chasePct > 0 ? "+" : ""}${fmtDec(p.chasePct, 1)}%</strong></span></div>
         <div class="risk-signal-item"><span style="color:${(p.winRate >= 50 && p.balance < 0) ? pal.loss : pal.win};">&#9679;</span><span>Vitórias: <strong>${fmtDec(p.winRate, 1)}%</strong></span></div>
-        <div class="risk-signal-item"><span style="color:${p.maxBet > 50000 ? pal.loss : pal.win};">&#9679;</span><span>Aposta máx.: <strong>${fmtInt(p.maxBet)} b</strong></span></div>
-        <div class="risk-signal-item"><span style="color:${p.everPositive && p.balance < 0 ? pal.loss : pal.win};">&#9679;</span><span>Devolução de lucro: <strong>${p.everPositive && p.peak > 0 ? (p.balance < 0 ? `100% (pico ${fmtBitsShort(p.peak)} b)` : Math.round(p.givebackPct) + "%") : "N/A"}</strong></span></div>
+        <div class="risk-signal-item"><span style="color:${p.maxBet > 50000 ? pal.loss : pal.win};">&#9679;</span><span>Aposta máx.: <strong>${fmtInt(p.maxBet)} bits</strong></span></div>
+        <div class="risk-signal-item"><span style="color:${p.everPositive && p.balance < 0 ? pal.loss : pal.win};">&#9679;</span><span>Devolução de lucro: <strong>${p.everPositive && p.peak > 0 ? (p.balance < 0 ? `100% (pico ${fmtBitsShort(p.peak)} bits)` : Math.round(p.givebackPct) + "%") : "N/A"}</strong></span></div>
         <div class="risk-signal-item"><span style="color:${p.escalation >= 5 ? pal.loss : pal.win};">&#9679;</span><span>Escalada (Tilt): <strong>${fmtDec(p.escalation, 1)}×</strong></span></div>
       </div>
     `);
@@ -1813,7 +1776,7 @@ function drawProfileGames(username) {
       .attr("y", Math.max(14, yTop(maxPlay.bet) + 2))
       .attr("text-anchor", anchorEnd ? "end" : "start")
       .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", pal.chaseStroke)
-      .text(`Pico: ${fmtInt(maxPlay.bet)} b (${fmtInt(Math.round(maxPlay.bet / p.minBet))}× a mínima)`);
+      .text(`Pico: ${fmtInt(maxPlay.bet)} bits (${fmtInt(Math.round(maxPlay.bet / p.minBet))}× a mínima)`);
   }
 
   gBot.append("g").attr("class", "grid").call(d3.axisLeft(yBot).ticks(5).tickSize(-w).tickFormat(""));
@@ -2149,7 +2112,7 @@ function initUI() {
   if (sortedLosers.length) {
     const tl = sortedLosers[0];
     d3.select("#kpi-top-loser-val").text(fmtBits(tl.balance));
-    d3.select("#kpi-top-loser-user").text(`${tl.username} (${tl.games} jogos, ${fmtInt(tl.totalBet)} b apostados)`);
+    d3.select("#kpi-top-loser-user").text(`${tl.username} (${tl.games} jogos, ${fmtInt(tl.totalBet)} bits apostados)`);
   }
   if (sortedWinners.length) {
     const tw = sortedWinners[0];

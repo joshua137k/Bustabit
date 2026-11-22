@@ -31,16 +31,6 @@
   --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
 }
 
-body.colorblind-mode {
-  /* Paleta Okabe-Ito para Daltonismo */
-  --win: #0072b2;
-  --win-bg: #ebf5fb;
-  --loss: #d55e00;
-  --loss-bg: #fdf2e9;
-  --chase: #e69f00;
-  --chase-bg: #fffbeb;
-}
-
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
@@ -457,13 +447,14 @@ body {
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
 }
 
 .diag-kpi-grid {
+  flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
   gap: 10px;
 }
 

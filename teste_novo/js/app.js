@@ -1,8 +1,3 @@
-/**
- * Bustabit · Guia Visual para Familiares (D3.js v7)
- * 100% dados reais de kaggle/bustabit.csv carregados via window.BUSTABIT_DATA.
- */
-
 (() => {
   "use strict";
 
