@@ -231,6 +231,7 @@
           <div class="chart-legend">
             <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Saldo acumulado</span>
             <span class="legend-item"><span class="legend-line-dashed"></span> Equilíbrio (0 bits)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--win); opacity:0.28;"></span> Lucro acumulado</span>
             <span class="legend-item"><span class="legend-swatch" style="background:var(--loss); opacity:0.25;"></span> Prejuízo acumulado</span>
           </div>
           <div id="vis-cumulative" class="svg-wrap"></div>
@@ -673,7 +674,7 @@
       <!-- AVISO DE AMOSTRA CURTA (< 5 JOGADAS) -->
       <div id="vis3-low-n-warning" class="srij-info-strip warn" style="display:none;"></div>
 
-      <!-- SEMÁFORO DE RISCO FAMILIAR -->
+      <!-- SEMÁFORO DE RISCO -->
       <div id="prof-diagnostic" class="profile-diagnostic"></div>
 
       <!-- 6 KPIS DO JOGADOR -->
@@ -888,6 +889,6 @@
 
   <div id="tooltip" role="status" aria-live="polite"></div>
   <script src="js/openbust.js?v=7"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

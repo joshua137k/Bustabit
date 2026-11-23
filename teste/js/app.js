@@ -559,15 +559,46 @@ function drawCumulative() {
     .attr("font-size", "10px").attr("font-weight", "600").attr("fill", pal.muted)
     .text("0 bits (Equilíbrio)");
 
+  const areaGen = d3.area()
+    .x(d => x(d.dt))
+    .y0(zeroY)
+    .y1(d => y(d.cum))
+    .curve(d3.curveMonotoneX);
+
+  const plotW = width - margin.left - margin.right;
+  const defs = svg.append("defs");
+  defs.append("clipPath")
+    .attr("id", "cum-clip-pos")
+    .append("rect")
+    .attr("x", margin.left)
+    .attr("y", margin.top)
+    .attr("width", plotW)
+    .attr("height", Math.max(0, zeroY - margin.top));
+
+  defs.append("clipPath")
+    .attr("id", "cum-clip-neg")
+    .append("rect")
+    .attr("x", margin.left)
+    .attr("y", zeroY)
+    .attr("width", plotW)
+    .attr("height", Math.max(0, height - margin.bottom - zeroY));
+
   svg.append("path")
     .datum(series)
-    .attr("fill", showWhales ? pal.winArea : pal.lossArea)
-    .attr("d", d3.area().x(d => x(d.dt)).y0(zeroY).y1(d => y(d.cum)).curve(d3.curveMonotoneX));
+    .attr("clip-path", "url(#cum-clip-pos)")
+    .attr("fill", pal.winArea)
+    .attr("d", areaGen);
+
+  svg.append("path")
+    .datum(series)
+    .attr("clip-path", "url(#cum-clip-neg)")
+    .attr("fill", pal.lossArea)
+    .attr("d", areaGen);
 
   svg.append("path")
     .datum(series)
     .attr("fill", "none")
-    .attr("stroke", showWhales ? pal.win : pal.navy)
+    .attr("stroke", pal.navy)
     .attr("stroke-width", 2.4)
     .attr("d", d3.line().x(d => x(d.dt)).y(d => y(d.cum)).curve(d3.curveMonotoneX));
 
@@ -589,13 +620,13 @@ function drawCumulative() {
     .attr("cx", d => x(d.dt))
     .attr("cy", d => y(d.cum))
     .attr("r", 4.2)
-    .attr("fill", showWhales ? pal.win : pal.loss)
+    .attr("fill", d => (d.cum < 0 ? pal.loss : pal.win))
     .attr("stroke", "#ffffff")
     .attr("stroke-width", 1.2)
     .on("mousemove", (event, d) => {
       const label = showWhales
-        ? `<br><span style='color:${pal.winTooltip};'>Com apostas gigantes (&gt;50k) incluídas</span>`
-        : `<br><span style='color:${pal.lossTooltip};'>Prejuízo real das apostas comuns</span>`;
+        ? `<br><span style='color:${d.cum < 0 ? pal.lossTooltip : pal.winTooltip};'>Com apostas gigantes (&gt;50k) incluídas</span>`
+        : `<br><span style='color:${d.cum < 0 ? pal.lossTooltip : pal.winTooltip};'>Apostas comuns (&le;50k bits)</span>`;
       showTooltip(`<strong>Data: ${d3.timeFormat("%d/%m/%Y")(d.dt)}</strong><br>Saldo Acumulado: <strong>${fmtBits(d.cum)}</strong>${label}`, event);
     })
     .on("mouseleave", hideTooltip);
@@ -607,7 +638,7 @@ function drawCumulative() {
     .attr("x1", x(last.dt)).attr("y1", y(last.cum))
     .attr("x2", badgeX).attr("y2", badgeY)
     .attr("stroke", pal.navy).attr("stroke-width", 1);
-  drawSrijPillBadge(svg, badgeX, badgeY, fmtBitsShort(last.cum), last.cum < 0 ? pal.loss : pal.navy);
+  drawSrijPillBadge(svg, badgeX, badgeY, fmtBitsShort(last.cum), last.cum < 0 ? pal.loss : pal.win);
 }
 
 /**
@@ -1470,7 +1501,7 @@ function drawScatter() {
       const badgeCls = d.riskLevel === "CRÍTICO" ? "badge-danger" : d.riskLevel === "ELEVADO" ? "badge-warning" : "badge-neutral";
       showTooltip(
         `<div class="tt-title">${d.username} (${d.type})</div>`
-        + `Risco Familiar: <span class="comp-badge ${badgeCls}">${d.riskLevel}</span><br>`
+        + `Risco: <span class="comp-badge ${badgeCls}">${d.riskLevel}</span><br>`
         + `Jogos: <strong>${fmtInt(d.games)}</strong> · Vitórias: <strong>${fmtDec(d.winRate, 1)}%</strong><br>`
         + `Saldo: <strong style="color:${d.balance < 0 ? pal.lossTooltip : pal.winTooltip};">${fmtBits(d.balance)}</strong> (${fmtSignedDec(d.roi, 1)}%)<br>`
         + `Apostado: ${fmtInt(d.totalBet)} bits<br>`
@@ -1681,7 +1712,7 @@ function drawPlayerProfile(username) {
     .style("border-left-color", borderColor)
     .html(`
       <div class="kpi-top">
-        <span class="diag-badge" style="color:${borderColor};">Semáforo Familiar: Risco ${p.riskLevel} · ${p.username}</span>
+        <span class="diag-badge" style="color:${borderColor};">Risco ${p.riskLevel} · ${p.username}</span>
         <button class="info-i-btn" onclick="openKpiModal('prof-chase')" title="Detalhes sobre sinais de risco" aria-label="Detalhes sinais de risco">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><line x1="8" y1="7" x2="8" y2="11.5"/><circle cx="8" cy="4.6" r="0.6" fill="currentColor" stroke="none"/></svg>
         </button>
