@@ -2,8 +2,14 @@
 // FORMATADORES EM PORTUGUÊS
 // ==========================================
 const fmtInt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-const fmtDec = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
+const fmtDec = (n, d = 1) => {
+  const parts = Number(n).toFixed(d).split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return parts.length > 1 ? `${parts[0]},${parts[1]}` : parts[0];
+};
 const fmtSignedDec = (n, d = 1) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtDec(Math.abs(n), d)}`;
+const unitBits = (n) => (Math.round(Math.abs(n)) === 1 ? "bit" : "bits");
+const unitRondas = (n) => (Math.round(Math.abs(n)) === 1 ? "ronda" : "rondas");
 
 function fmtBitsShort(v) {
   if (v === undefined || v === null || isNaN(v) || v === 0) return "0";
@@ -150,7 +156,7 @@ const KPI_EXPLANATIONS = {
     body: `
       <p><strong>1. Rebentamentos &lt; 2,00× (51,1%):</strong> Mais de metade das 42.152 rondas únicas cortam antes de duplicar.</p>
       <p><strong>2. Cortes Instantâneos &le; 1,00× (889 rondas):</strong> É matematicamente impossível retirar a tempo; perde-se 100% no arranque.</p>
-      <p><strong>3. Assimetria Fatal:</strong> A saída mediana é de 1,20× (+20%), mas perder custa −100%. Uma derrota apaga ~4 a 5 vitórias típicas.</p>
+      <p><strong>3. Assimetria Fatal:</strong> A saída mediana é de 1,21× (+23%), mas perder custa −100%. Uma derrota apaga ~4 a 5 vitórias típicas.</p>
     `
   },
   "top-loser": {
@@ -822,10 +828,15 @@ function drawTiersChart() {
       .on("click", (_e, d) => openProfile(d.username));
 
     if (t.topPos) {
+      const rawPosX = xPos(t.topPos.balance);
+      const nearLeft = rawPosX < posZone[0] + 64;
+      const nearRight = rawPosX > posZone[1] - 52;
+      const posLblX = nearLeft ? posZone[0] + 4 : nearRight ? posZone[1] - 2 : rawPosX;
+      const posAnchor = nearLeft ? "start" : nearRight ? "end" : "middle";
       svg.append("text")
-        .attr("x", Math.min(posZone[1], xPos(t.topPos.balance)))
+        .attr("x", posLblX)
         .attr("y", cy - 8)
-        .attr("text-anchor", xPos(t.topPos.balance) > posZone[1] - 48 ? "end" : "middle")
+        .attr("text-anchor", posAnchor)
         .attr("font-size", "9.3px").attr("font-weight", "700").attr("fill", pal.win)
         .style("pointer-events", "none")
         .text(`${t.topPos.username} (${fmtBitsShort(t.topPos.balance)})`);
@@ -1233,10 +1244,11 @@ function drawScatter() {
   } else {
     const yMin = d3.min(plotData, d => d.balance) || -1500000;
     const yMax = d3.max(plotData, d => d.balance) || 3200000;
-    const absMax = Math.max(100000, Math.abs(yMin), Math.abs(yMax));
-    y = d3.scaleSymlog().constant(400).domain([-absMax * 1.15, absMax * 1.15]).range([h, 0]);
+    const absMax = Math.max(200000, Math.abs(yMin), Math.abs(yMax));
+    const symlogBound = absMax * 1.9;
+    y = d3.scaleSymlog().constant(400).domain([-symlogBound, symlogBound]).range([h, 0]);
     const candidates = [-10000000, -1000000, -100000, -10000, -1000, 0, 1000, 10000, 100000, 1000000, 10000000];
-    yTicks = candidates.filter(t => Math.abs(t) <= absMax * 1.15);
+    yTicks = candidates.filter(t => Math.abs(t) <= symlogBound);
   }
 
   const getYPos = (d) => {
@@ -1304,21 +1316,31 @@ function drawScatter() {
     .text(isRoi ? "Retorno médio sobre o apostado (% linear)" : "Saldo líquido real (bits)");
 
   if (isWinRateX) {
+    const all50 = plotData.filter(p => p.winRate >= 50);
+    const all50Loss = all50.filter(p => p.balance < 0);
     const act50 = plotData.filter(p => p.games >= 20 && p.winRate >= 50);
     const act50Loss = act50.filter(p => p.balance < 0);
     const pctTrap = act50.length ? (act50Loss.length / act50.length) * 100 : 0;
 
-    const qBoxW = 244;
-    const qBox = g.append("g").attr("transform", `translate(${w - qBoxW - 6},${h - 50})`);
+    const qBoxW = 266;
+    const qBoxH = 52;
+    const qBoxY = isRoi ? 6 : h - qBoxH - 6;
+    const qBox = g.append("g")
+      .attr("transform", `translate(${w - qBoxW - 6},${qBoxY})`)
+      .style("pointer-events", "none");
     qBox.append("rect")
-      .attr("width", qBoxW).attr("height", 42).attr("rx", 5)
-      .attr("fill", pal.lossBg).attr("stroke", pal.loss).attr("stroke-width", 1);
-    qBox.append("text").attr("x", 9).attr("y", 15).attr("font-size", 9.5).attr("font-weight", 700).attr("fill", pal.loss)
+      .attr("width", qBoxW).attr("height", qBoxH).attr("rx", 5)
+      .attr("fill", pal.lossBg).attr("fill-opacity", 0.94).attr("stroke", pal.loss).attr("stroke-width", 1);
+    qBox.append("text").attr("x", 9).attr("y", 14).attr("font-size", 9.3).attr("font-weight", 700).attr("fill", pal.loss)
       .text("QUADRANTE «FALSA SEGURANÇA»");
-    qBox.append("text").attr("x", 9).attr("y", 31).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", pal.navy)
+    qBox.append("text").attr("x", 9).attr("y", 29).attr("font-size", 9.5).attr("font-weight", 700).attr("fill", pal.navy)
+      .text(all50.length
+        ? `Total ≥50% vit.: ${fmtInt(all50Loss.length)}/${fmtInt(all50.length)} perdem`
+        : "Sem contas ≥50% vit. neste filtro");
+    qBox.append("text").attr("x", 9).attr("y", 43).attr("font-size", 9.2).attr("font-weight", 600).attr("fill", pal.muted)
       .text(act50.length
-        ? `≥50% vit. (${act50.length}): ${act50Loss.length} (${fmtDec(pctTrap, 1)}%) perdem!`
-        : "Sem habituais ≥50% neste filtro");
+        ? `Habituais (≥20j): ${fmtInt(act50Loss.length)}/${fmtInt(act50.length)} (${fmtDec(pctTrap, 1)}%) perdem`
+        : "Habituais (≥20j): 0 neste filtro");
   }
 
   // Brush 2D
@@ -1358,10 +1380,10 @@ function drawScatter() {
     "Moderado": d3.symbolCircle,
     "Ocasional": d3.symbolSquare
   };
-  const colors = {
-    "Alto Risco": pal.loss,
-    "Moderado": pal.win,
-    "Ocasional": pal.occasional
+  const outcomeColor = (d, soft = false) => {
+    if (d.balance < 0) return soft ? pal.lossSoft : pal.loss;
+    if (d.balance > 0) return soft ? pal.winSoft : pal.win;
+    return pal.occasional;
   };
 
   const casual = plotData.filter(p => p.type === "Ocasional");
@@ -1372,7 +1394,7 @@ function drawScatter() {
     .join("path")
     .attr("transform", d => `translate(${x(getXVal(d))},${getYPos(d)})`)
     .attr("d", () => d3.symbol().type(d3.symbolSquare).size(22)())
-    .attr("fill", pal.occasional)
+    .attr("fill", d => outcomeColor(d, true))
     .style("cursor", "pointer");
 
   const activeSel = g.append("g").selectAll("path.dot-active")
@@ -1383,14 +1405,14 @@ function drawScatter() {
       const size = Math.max(30, Math.min(130, Math.sqrt(d.totalBet) * 1.4));
       return d3.symbol().type(symbolTypes[d.type] || d3.symbolCircle).size(size)();
     })
-    .attr("fill", d => colors[d.type] || pal.navy)
+    .attr("fill", d => outcomeColor(d, false))
     .attr("stroke", d => (d.username === activeProfileUser ? pal.navy : "#ffffff"))
     .attr("stroke-width", d => (d.username === activeProfileUser ? 2 : 0.7))
     .style("cursor", "pointer");
 
   function updateBrushVisuals() {
     const hasBrush = brushSelectedUsernames !== null;
-    casualSel.attr("opacity", d => (!hasBrush || brushSelectedUsernames.has(d.username) ? 0.35 : 0.05));
+    casualSel.attr("opacity", d => (!hasBrush || brushSelectedUsernames.has(d.username) ? 0.42 : 0.05));
     activeSel.attr("opacity", d => (!hasBrush || brushSelectedUsernames.has(d.username) ? 0.85 : 0.08));
   }
   updateBrushVisuals();
@@ -1399,7 +1421,7 @@ function drawScatter() {
   if (viewMode === "wr-symlog") {
     const pinOffsets = {
       allg1124: [-14, 14, "end"],
-      Alexy: [-14, 14, "end"],
+      Alexy: [-14, -14, "end"],
       maras: [-14, -18, "end"],
       char999: [12, -8, "start"],
       meanmachine1: [12, 8, "start"]
@@ -1408,16 +1430,20 @@ function drawScatter() {
     EXAMPLE_USERS.forEach(({ u }) => {
       const p = visibleMap.get(u);
       if (!p) return;
-      const [dx, dy, anchor] = pinOffsets[u];
+      let [dx, dy, anchor] = pinOffsets[u];
       const px = x(getXVal(p));
       const py = getYPos(p);
+      if (py + dy > h - 12) dy = -Math.abs(dy);
+      if (py + dy < 12) dy = Math.abs(dy);
+      const tx = Math.max(8, Math.min(w - 8, px + dx + (anchor === "end" ? -3 : 3)));
+      const ty = Math.max(12, Math.min(h - 10, py + dy));
       const col = p.balance >= 0 ? pal.win : pal.loss;
       const lbl = g.append("g").style("pointer-events", "none");
-      lbl.append("line").attr("x1", px).attr("y1", py).attr("x2", px + dx).attr("y2", py + dy)
+      lbl.append("line").attr("x1", px).attr("y1", py).attr("x2", px + dx).attr("y2", ty)
         .attr("stroke", col).attr("stroke-width", 1.1);
       lbl.append("text")
-        .attr("x", px + dx + (anchor === "end" ? -3 : 3))
-        .attr("y", py + dy + 3)
+        .attr("x", tx)
+        .attr("y", ty + 3)
         .attr("text-anchor", anchor)
         .attr("font-size", 10).attr("font-weight", 700).attr("fill", pal.navy)
         .text(`${p.username} (${fmtBitsShort(p.balance)})`);
@@ -1633,12 +1659,12 @@ function drawPlayerProfile(username) {
     .attr("class", `kpi-val ${p.lcRate >= 40 || p.chasePct > 50 ? "text-loss" : ""}`)
     .text(p.totLoss > 0 ? `${fmtDec(p.lcRate, 0)}% (${p.upLoss}/${p.totLoss})` : "Sem derrotas");
   d3.select("#prof-chase-desc").text(`Subida média após perda: ${p.chasePct > 0 ? "+" : ""}${fmtDec(p.chasePct, 1)}%`);
-  d3.select("#prof-max-bet").text(`${fmtInt(p.maxBet)} bits`);
-  d3.select("#prof-bet-range-desc").text(`Mínima ${fmtInt(p.minBet)} bits · Escalada ${fmtInt(Math.round(betMult))}×`);
+  d3.select("#prof-max-bet").text(`${fmtInt(p.maxBet)} ${unitBits(p.maxBet)}`);
+  d3.select("#prof-bet-range-desc").text(`Mínima ${fmtInt(p.minBet)} ${unitBits(p.minBet)} · Amplitude máx./mín. ${fmtInt(Math.round(betMult))}×`);
 
   const pal = getPalette();
   const borderColor = p.riskLevel === "CRÍTICO" ? pal.loss : p.riskLevel === "ELEVADO" ? pal.chase : pal.navy;
-  const absLossStr = `${fmtInt(Math.abs(p.balance))} bits`;
+  const absLossStr = `${fmtInt(Math.abs(p.balance))} ${unitBits(p.balance)}`;
   let summary = "";
 
   if (p.chasePct > 100 && p.balance < 0) {
@@ -1646,9 +1672,9 @@ function drawPlayerProfile(username) {
   } else if (p.winRate >= 50 && p.balance < 0) {
     summary = `Apesar de <strong>${p.username}</strong> ter ganho <strong>${fmtDec(p.winRate, 1)}%</strong> das rondas, terminou com prejuízo de <strong>${absLossStr}</strong>: pequenos ganhos frequentes foram anulados por derrotas de valor elevado.`;
   } else if (p.balance > 0) {
-    summary = `<strong>${p.username}</strong> apresenta saldo positivo de <strong>${fmtBits(p.balance)}</strong> após arriscar <strong>${fmtInt(p.totalBet)} bits</strong>. Com a margem estrutural da casa, a exposição contínua tende a reverter este saldo.`;
+    summary = `<strong>${p.username}</strong> apresenta saldo positivo de <strong>${fmtBits(p.balance)}</strong> após arriscar <strong>${fmtInt(p.totalBet)} ${unitBits(p.totalBet)}</strong>. Com a margem estrutural da casa, a exposição contínua tende a reverter este saldo.`;
   } else {
-    summary = `<strong>${p.username}</strong> disputou <strong>${p.games} rondas</strong> e acumulou um prejuízo de <strong>${absLossStr}</strong>.`;
+    summary = `<strong>${p.username}</strong> disputou <strong>${p.games} ${unitRondas(p.games)}</strong> e acumulou um prejuízo de <strong>${absLossStr}</strong>.`;
   }
 
   d3.select("#prof-diagnostic")
@@ -1664,9 +1690,9 @@ function drawPlayerProfile(username) {
       <div class="risk-signals-list">
         <div class="risk-signal-item"><span style="color:${p.chasePct > 50 ? pal.loss : pal.win};">&#9679;</span><span>Martingale médio: <strong>${p.chasePct > 0 ? "+" : ""}${fmtDec(p.chasePct, 1)}%</strong></span></div>
         <div class="risk-signal-item"><span style="color:${(p.winRate >= 50 && p.balance < 0) ? pal.loss : pal.win};">&#9679;</span><span>Vitórias: <strong>${fmtDec(p.winRate, 1)}%</strong></span></div>
-        <div class="risk-signal-item"><span style="color:${p.maxBet > 50000 ? pal.loss : pal.win};">&#9679;</span><span>Aposta máx.: <strong>${fmtInt(p.maxBet)} bits</strong></span></div>
+        <div class="risk-signal-item"><span style="color:${p.maxBet > 50000 ? pal.loss : pal.win};">&#9679;</span><span>Aposta máx.: <strong>${fmtInt(p.maxBet)} ${unitBits(p.maxBet)}</strong></span></div>
         <div class="risk-signal-item"><span style="color:${p.everPositive && p.balance < 0 ? pal.loss : pal.win};">&#9679;</span><span>Devolução de lucro: <strong>${p.everPositive && p.peak > 0 ? (p.balance < 0 ? `100% (pico ${fmtBitsShort(p.peak)} bits)` : Math.round(p.givebackPct) + "%") : "N/A"}</strong></span></div>
-        <div class="risk-signal-item"><span style="color:${p.escalation >= 5 ? pal.loss : pal.win};">&#9679;</span><span>Escalada (Tilt): <strong>${fmtDec(p.escalation, 1)}×</strong></span></div>
+        <div class="risk-signal-item"><span style="color:${p.escalation >= 5 ? pal.loss : pal.win};">&#9679;</span><span>Escalada vs. mediana (Tilt): <strong>${fmtDec(p.escalation, 1)}×</strong></span></div>
       </div>
     `);
 
@@ -1697,7 +1723,7 @@ function drawProfileGames(username) {
   const topH = 170;
   const gap = 36;
   const botH = 190;
-  const miniGap = needsMiniMap ? 42 : 0;
+  const miniGap = needsMiniMap ? 60 : 0;
   const miniH = needsMiniMap ? 42 : 0;
   const margin = { top: 20, right: 24, bottom: 36, left: 72 };
   const height = margin.top + topH + gap + botH + miniGap + miniH + margin.bottom;
@@ -1948,9 +1974,11 @@ function drawProfileCashedOut(username) {
     .range([margin.left, width - margin.right])
     .padding(0.24);
 
+  const hasZeroBust = games.some(d => d.bustedAt < 1.0);
+  const yFloor = hasZeroBust ? 0 : 1.0;
   const maxMult = Math.min(20, d3.max(games, d => Math.max(d.bustedAt, d.cashedOut || 1)) || 8);
   const y = d3.scaleLinear()
-    .domain([1.0, Math.max(3.0, maxMult * 1.08)])
+    .domain([yFloor, Math.max(3.0, maxMult * 1.08)])
     .range([height - margin.bottom, margin.top]);
 
   svg.selectAll("line.grid-line")
@@ -1960,21 +1988,26 @@ function drawProfileCashedOut(username) {
     .attr("x1", margin.left).attr("x2", width - margin.right)
     .attr("y1", d => y(d)).attr("y2", d => y(d));
 
+  const yInst = y(1.0);
+  let yMetaLbl = y(2.0);
+  let yInstLbl = yInst;
+  if (yInstLbl - yMetaLbl < 14) yMetaLbl = yInstLbl - 14;
+
   svg.append("line")
     .attr("x1", margin.left).attr("x2", width - margin.right)
     .attr("y1", y(2.0)).attr("y2", y(2.0))
     .attr("stroke", pal.muted).attr("stroke-dasharray", "4,4").attr("stroke-width", 1.2);
   svg.append("text")
-    .attr("x", width - margin.right + 8).attr("y", y(2.0) + 4)
+    .attr("x", width - margin.right + 8).attr("y", yMetaLbl + 3)
     .attr("font-size", "10.5px").attr("font-weight", "600").attr("fill", pal.muted)
     .text("2,00× (Meta comum)");
 
   svg.append("line")
     .attr("x1", margin.left).attr("x2", width - margin.right)
-    .attr("y1", y(1.0)).attr("y2", y(1.0))
+    .attr("y1", yInst).attr("y2", yInst)
     .attr("stroke", pal.loss).attr("stroke-width", 1.4);
   svg.append("text")
-    .attr("x", width - margin.right + 8).attr("y", y(1.0) + 4)
+    .attr("x", width - margin.right + 8).attr("y", yInstLbl + 4)
     .attr("font-size", "10.5px").attr("font-weight", "700").attr("fill", pal.loss)
     .text("1,00× (Perda Instantânea)");
 
@@ -2000,8 +2033,8 @@ function drawProfileCashedOut(username) {
     .join("line")
     .attr("x1", d => x(d.idx) + x.bandwidth() / 2)
     .attr("x2", d => x(d.idx) + x.bandwidth() / 2)
-    .attr("y1", y(1.0))
-    .attr("y2", d => y(Math.min(maxMult, Math.max(1.0, d.bustedAt))))
+    .attr("y1", y(yFloor))
+    .attr("y2", d => y(Math.min(maxMult, Math.max(yFloor, d.bustedAt))))
     .attr("stroke", d => (d.won ? "#cbd5e1" : pal.lossArea))
     .attr("stroke-width", 1.5)
     .attr("stroke-dasharray", d => (d.won ? "none" : "2,2"));
@@ -2010,7 +2043,7 @@ function drawProfileCashedOut(username) {
     .data(games)
     .join("circle")
     .attr("cx", d => x(d.idx) + x.bandwidth() / 2)
-    .attr("cy", d => y(Math.min(maxMult, Math.max(1.0, d.bustedAt))))
+    .attr("cy", d => y(Math.min(maxMult, Math.max(yFloor, d.bustedAt))))
     .attr("r", games.length > 80 ? 2.8 : 3.8)
     .attr("fill", pal.loss)
     .attr("stroke", "#ffffff")

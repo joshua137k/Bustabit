@@ -86,7 +86,7 @@
         <div class="summary-left-grey">
           <div>
             <div class="summary-block-title">Âmbito Empírico da Amostra</div>
-            <div class="summary-block-sub">Registos públicos reais (<span id="ov-date-range">Outubro – Dezembro 2016</span>)</div>
+            <div class="summary-block-sub">Registos públicos reais · <span id="ov-date-range">Outubro – Dezembro 2016</span></div>
           </div>
 
           <div class="ring-metrics-row">
@@ -558,19 +558,21 @@
           </div>
 
           <div class="chart-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:var(--win);"></span> Lucro (&ge; 0)</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--loss);"></span> Prejuízo (&lt; 0)</span>
             <span class="legend-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,11 1,11" fill="var(--loss)"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,11 1,11" fill="#475569"/></svg>
               Alto Risco
             </span>
             <span class="legend-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--win)"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="#475569"/></svg>
               Moderado
             </span>
             <span class="legend-item">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" fill="#94a3b8"/></svg>
               Ocasional
             </span>
-            <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Linha 0 (Lucro acima · Prejuízo abaixo)</span>
+            <span class="legend-item"><span class="legend-line" style="background:var(--navy);"></span> Linha 0</span>
           </div>
           <div id="vis-scatter" class="svg-wrap"></div>
         </div>
@@ -886,6 +888,6 @@
 
   <div id="tooltip" role="status" aria-live="polite"></div>
   <script src="js/openbust.js?v=7"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>
