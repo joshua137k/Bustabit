@@ -10,6 +10,15 @@ const fmtDec = (n, d = 1) => {
 const fmtSignedDec = (n, d = 1) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtDec(Math.abs(n), d)}`;
 const unitBits = (n) => (Math.round(Math.abs(n)) === 1 ? "bit" : "bits");
 const unitRondas = (n) => (Math.round(Math.abs(n)) === 1 ? "ronda" : "rondas");
+const EUR_PER_BTC_2016 = 720; // Preço médio do Bitcoin em Out–Dez 2016 (1.000.000 bits = 1 BTC ≈ 720 €)
+
+function fmtEurFromBits(bits) {
+  const eur = (bits / 1_000_000) * EUR_PER_BTC_2016;
+  const absE = Math.abs(eur);
+  const sign = eur < 0 ? "−" : eur > 0 ? "+" : "";
+  if (absE >= 10) return `${sign}${fmtInt(Math.round(absE))} €`;
+  return `${sign}${fmtDec(absE, 2)} €`;
+}
 
 function fmtBitsShort(v) {
   if (v === undefined || v === null || isNaN(v) || v === 0) return "0";
@@ -80,6 +89,15 @@ let activeBinFilter = null; // id 0..7 vindo da Fig. 1
 let brushSelectedUsernames = null; // Set ou null
 let activeProfileUser = "Alexy";
 let zoomRange3 = null; // [startIdx, endIdx] na Fig. 7 & 8
+let currentScreen = "overview";
+let navHistory = [];
+
+const SCREEN_LABELS = {
+  overview: "Página Inicial (Diagnóstico)",
+  stats: "Estatísticas e Rankings",
+  players: "Explorar Padrões",
+  profile: "Raio-X do Jogador"
+};
 
 const EXAMPLE_USERS = [
   { u: "Alexy", tag: "Alexy (−1,47M)", isLoss: true },
@@ -91,28 +109,28 @@ const EXAMPLE_USERS = [
 
 function getPalette() {
   return {
-    navy: "#132a46",
-    win: "#245c8c",
-    winSoft: "#7ab0d6",
-    winBg: "#eaf2f9",
-    winArea: "rgba(36, 92, 140, 0.12)",
-    winZone: "rgba(36, 92, 140, 0.04)",
-    winTooltip: "#93c5fd",
-    loss: "#c2410c",
-    lossSoft: "#ea8c62",
-    lossBg: "#fff3ed",
-    lossArea: "rgba(194, 65, 12, 0.13)",
-    lossZone: "rgba(194, 65, 12, 0.05)",
-    lossTooltip: "#fdba74",
-    instant: "#9a3412",
+    navy: "#0f172a",
+    win: "#15803d",
+    winSoft: "#4ade80",
+    winBg: "#ecfdf5",
+    winArea: "rgba(21, 128, 61, 0.15)",
+    winZone: "rgba(21, 128, 61, 0.06)",
+    winTooltip: "#86efac",
+    loss: "#dc2626",
+    lossSoft: "#f87171",
+    lossBg: "#fef2f2",
+    lossArea: "rgba(220, 38, 38, 0.14)",
+    lossZone: "rgba(220, 38, 38, 0.06)",
+    lossTooltip: "#fca5a5",
+    instant: "#991b1b",
     chase: "#d97706",
-    chaseBg: "#fef7e6",
-    chaseStroke: "#78350F",
-    moderate: "#245c8c",
-    occasional: "#94a3b8",
-    neutral: "#132a46",
-    muted: "#64748b",
-    grid: "#dce3ea"
+    chaseBg: "#fffbeb",
+    chaseStroke: "#78350f",
+    moderate: "#15803d",
+    occasional: "#64748b",
+    neutral: "#0f172a",
+    muted: "#334155",
+    grid: "#cbd5e1"
   };
 }
 
@@ -219,24 +237,138 @@ const KPI_EXPLANATIONS = {
     title: "Fig. 7 · Aposta vs. Saldo Acumulado",
     body: `<p>O painel superior mostra o valor apostado (âmbar &#9650; = subiu aposta após perder); o inferior mostra o saldo acumulado. Para &gt;45 jogadas, use o mini-mapa em baixo para fazer zoom.</p>`
   },
+  "chart-patterns": {
+    title: "Fig. 5 · Tipos de Jogadores e Padrões de Risco",
+    body: `
+      <p>Cada barra identifica um perfil comportamental real observado nos 4.149 jogadores:</p>
+      <ul>
+        <li><strong>Conservador (Saída &lt; 1,30× · Verde):</strong> jogadores cuja saída mediana é muito baixa para tentar «garantir» pequenas vitórias frequentes.</li>
+        <li><strong>Escalada / Tilt (&ge; 5× · Vermelho):</strong> contas (com &ge;5 jogos) cuja aposta máxima atingiu pelo menos 5 vezes a sua aposta mediana — forte sinal de perda de controlo emocional.</li>
+        <li><strong>Devolveu Todo o Lucro (Giveback · Vermelho):</strong> jogadores que chegaram a estar positivos na amostra mas continuaram a jogar até terminarem no prejuízo.</li>
+        <li><strong>Falsa Segurança (&ge; 50% vit. · Vermelho):</strong> contas que ganharam metade ou mais das suas apostas, mas acabaram com saldo negativo.</li>
+        <li><strong>Perseguidor de Perdas / Loss Chasing (Vermelho):</strong> jogadores que aumentaram a aposta imediatamente após perder em pelo menos 50% das suas derrotas (estratégia tipo Martingale).</li>
+        <li><strong>Baleia (&gt; 50.000 bits · Âmbar):</strong> contas que colocaram pelo menos uma aposta gigante acima de 50.000 bits (~36 € em 2016) numa única ronda.</li>
+      </ul>
+    `
+  },
   "chart-prof-cashout": {
     title: "Fig. 8 · Intenção (Cashed Out) vs. Realidade (Busted At)",
-    body: `<p>Compara o multiplicador onde o jogador retirou (azul) contra onde a banca cortou (vermelho/laranja).</p>`
+    body: `<p>Nas rondas ganhas, a linha vertical é <strong>verde</strong> da base até onde o jogador retirou (<em>Cashed Out</em>) e <strong>vermelha</strong> daí até onde a banca cortou (<em>Busted At</em>). Nas derrotas, toda a linha surge a <strong>vermelho</strong>.</p>`
   }
 };
 
 // ==========================================
-// GESTÃO DE MODAIS
+// GESTÃO DE MODAIS + MINI-SIMULADOR DO JOGO
 // ==========================================
 function openSupportModal() { d3.select("#modal-support").classed("open", true); }
 function closeSupportModal() { d3.select("#modal-support").classed("open", false); }
-function openGameModal() { d3.select("#modal-game").classed("open", true); }
+function openGameModal() {
+  d3.select("#modal-game").classed("open", true);
+  renderGameDemo("win");
+}
 function closeGameModal() { d3.select("#modal-game").classed("open", false); }
+
+function renderGameDemo(mode = "win") {
+  d3.selectAll(".demo-scenario-btn").classed("active", false);
+  d3.select(`.demo-scenario-btn[data-demo="${mode}"]`).classed("active", true);
+
+  const container = d3.select("#demo-game-svg");
+  container.html("");
+  const pal = getPalette();
+
+  const width = 580;
+  const height = 165;
+  const margin = { top: 20, right: 24, bottom: 28, left: 48 };
+  const w = width - margin.left - margin.right;
+  const h = height - margin.top - margin.bottom;
+
+  const svg = container.append("svg").attr("viewBox", [0, 0, width, height]);
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const scenarios = {
+    win: {
+      bust: 1.85,
+      cashout: 1.25,
+      maxT: 6.5,
+      caption: `<strong style="color:${pal.win};">Vitória (+25 bits):</strong> Apostou <strong>100 bits</strong> e carregou para sair a <strong>1,25×</strong> antes de o jogo rebentar a 1,85×. Ganhou <strong>+25 bits</strong> (≈ +0,02 € em 2016).`
+    },
+    loss: {
+      bust: 1.12,
+      cashout: null,
+      target: 1.50,
+      maxT: 6.5,
+      caption: `<strong style="color:${pal.loss};">Derrota (−100 bits):</strong> Apostou <strong>100 bits</strong> à espera de chegar a 1,50×, mas o jogo cortou de surpresa a <strong>1,12×</strong>. Perdeu toda a aposta (<strong>−100 bits</strong>) — <strong>apagou 4 vitórias de +25 bits de uma só vez</strong>.`
+    },
+    instant: {
+      bust: 1.00,
+      cashout: null,
+      maxT: 6.5,
+      caption: `<strong style="color:${pal.loss};">Corte Instantâneo a 1,00× (−100 bits):</strong> O jogo rebentou logo no arranque (acontece em <strong>889 rondas reais = 2,1%</strong>). É matematicamente impossível retirar a tempo; perde logo <strong>100% da aposta</strong>.`
+    }
+  };
+  const sc = scenarios[mode] || scenarios.win;
+  d3.select("#demo-game-caption").html(sc.caption);
+
+  const x = d3.scaleLinear().domain([0, sc.maxT]).range([0, w]);
+  const y = d3.scaleLinear().domain([1.0, 2.2]).range([h, 0]);
+
+  g.append("g").attr("class", "grid").call(d3.axisLeft(y).tickValues([1.0, 1.25, 1.5, 2.0]).tickSize(-w).tickFormat(""));
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y).tickValues([1.0, 1.25, 1.5, 2.0]).tickFormat(v => `${fmtDec(v, 2)}×`).tickSize(0).tickPadding(6)).call(sel => sel.select(".domain").remove());
+  g.append("g").attr("class", "axis").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickFormat(v => `${v}s`).tickSize(0).tickPadding(6));
+
+  // Curva exponencial m(t) = exp(0.115 * t)
+  const tForMult = (m) => (m <= 1.0 ? 0 : Math.log(m) / 0.115);
+  const tBust = tForMult(sc.bust);
+  const pts = [];
+  const steps = 40;
+  for (let i = 0; i <= steps; i++) {
+    const t = (tBust * i) / steps;
+    pts.push({ t, m: Math.exp(0.115 * t) });
+  }
+
+  const lineGen = d3.line().x(d => x(d.t)).y(d => y(d.m));
+
+  if (mode === "win") {
+    const tCo = tForMult(sc.cashout);
+    const ptsWin = [];
+    for (let i = 0; i <= 25; i++) {
+      const t = (tCo * i) / 25;
+      ptsWin.push({ t, m: Math.exp(0.115 * t) });
+    }
+    const ptsAfter = [];
+    for (let i = 0; i <= 25; i++) {
+      const t = tCo + ((tBust - tCo) * i) / 25;
+      ptsAfter.push({ t, m: Math.exp(0.115 * t) });
+    }
+    g.append("path").datum(ptsWin).attr("fill", "none").attr("stroke", pal.win).attr("stroke-width", 3).attr("d", lineGen);
+    g.append("path").datum(ptsAfter).attr("fill", "none").attr("stroke", pal.loss).attr("stroke-width", 2.2).attr("stroke-dasharray", "5,4").attr("d", lineGen);
+
+    g.append("circle").attr("cx", x(tCo)).attr("cy", y(sc.cashout)).attr("r", 6).attr("fill", pal.win).attr("stroke", "#ffffff").attr("stroke-width", 2);
+    g.append("text").attr("x", x(tCo) + 8).attr("y", y(sc.cashout) + 14).attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.win).text("Retirou a 1,25× (+25 bits)");
+
+    g.append("circle").attr("cx", x(tBust)).attr("cy", y(sc.bust)).attr("r", 5.5).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 1.8);
+    g.append("text").attr("x", x(tBust) - 6).attr("y", y(sc.bust) - 8).attr("text-anchor", "end").attr("font-size", 10.5).attr("font-weight", 700).attr("fill", pal.loss).text("Rebentou a 1,85×");
+  } else if (mode === "loss") {
+    g.append("line").attr("x1", 0).attr("x2", w).attr("y1", y(sc.target)).attr("y2", y(sc.target)).attr("stroke", pal.muted).attr("stroke-dasharray", "4,4");
+    g.append("text").attr("x", w - 4).attr("y", y(sc.target) - 5).attr("text-anchor", "end").attr("font-size", 10.5).attr("font-weight", 700).attr("fill", pal.muted).text("Objetivo do jogador: 1,50×");
+
+    g.append("path").datum(pts).attr("fill", "none").attr("stroke", pal.loss).attr("stroke-width", 3).attr("d", lineGen);
+    g.append("circle").attr("cx", x(tBust)).attr("cy", y(sc.bust)).attr("r", 6.5).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 2);
+    g.append("text").attr("x", x(tBust) + 10).attr("y", y(sc.bust) - 4).attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.loss).text("CRASH a 1,12× → Perde −100 bits!");
+  } else {
+    g.append("circle").attr("cx", x(0)).attr("cy", y(1.0)).attr("r", 7).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 2);
+    g.append("text").attr("x", x(0) + 14).attr("y", y(1.0) - 8).attr("font-size", 11.5).attr("font-weight", 700).attr("fill", pal.loss).text("CRASH INSTANTÂNEO a 1,00× → Perde −100 bits logo no arranque!");
+  }
+}
 
 function openKpiModal(key) {
   const item = KPI_EXPLANATIONS[key] || { title: "Informação", body: "<p>Informação não disponível.</p>" };
+  const mentionsBits = /\bbit(s)?\b/i.test(item.body) || /\bbit(s)?\b/i.test(item.title);
+  const euroNote = mentionsBits
+    ? `<p style="margin-top:10px; padding-top:8px; border-top:1px solid #cbd5e1; font-size:12px; color:#0f172a;"><strong>Equivalência em Euros (2016):</strong> 1.000.000 bits = 1 Bitcoin (BTC) &approx; <strong>720 €</strong> (1.000 bits &approx; 0,72 € · ~1.389 bits &approx; 1 €).</p>`
+    : "";
   d3.select("#modal-kpi-title").text(item.title);
-  d3.select("#modal-kpi-content").html(item.body);
+  d3.select("#modal-kpi-content").html(item.body + euroNote);
   d3.select("#modal-kpi").classed("open", true);
 }
 function closeKpiModal() { d3.select("#modal-kpi").classed("open", false); }
@@ -258,12 +390,44 @@ document.addEventListener("keydown", (e) => {
 // ==========================================
 // ECRÃ 1: DIAGNÓSTICO INICIAL (OVERVIEW)
 // ==========================================
+function updateWhaleDetailBox() {
+  const box = d3.select("#whale-detail-box");
+  if (!showWhales) {
+    box.style("display", "none");
+    return;
+  }
+  const S = DATA.globalStats;
+  box.style("display", "block").html(`
+    <div><strong>O que é uma «Baleia» neste estudo?</strong> Considerámos <em>baleia</em> qualquer jogada única acima de <strong>50.000 bits</strong> (≈ <strong>36 €</strong> em 2016) — mais de <strong>${fmtInt(Math.round(50000 / Math.max(1, S.commonMedianBet)))}×</strong> acima da aposta típica mediana dos jogadores comuns (${fmtInt(S.commonMedianBet)} bits). Embora sejam menos de 1% das jogadas, dominam o volume total e invertem artificialmente o saldo global e as barras da Fig. 3.</div>
+    <div class="whale-stats-grid">
+      <div class="whale-stat-pill">
+        <div class="wk">Apostas Baleia (&gt;50k)</div>
+        <div class="wv">${fmtInt(S.whaleBets)} (${fmtDec(S.whalePct, 2)}%)</div>
+      </div>
+      <div class="whale-stat-pill">
+        <div class="wk">Volume das Baleias</div>
+        <div class="wv">${fmtBitsShort(S.whaleBetSum).replace("+", "")} bits (${fmtDec(S.whaleVolumePct, 1)}%)</div>
+      </div>
+      <div class="whale-stat-pill">
+        <div class="wk">Aposta Média Baleia</div>
+        <div class="wv">${fmtInt(S.whaleAvgBet)} bits (${fmtEurFromBits(S.whaleAvgBet).replace("+", "")})</div>
+      </div>
+      <div class="whale-stat-pill">
+        <div class="wk">Aposta Base Comum (&le;50k)</div>
+        <div class="wv">Mediana ${fmtInt(S.commonMedianBet)} · Média ${fmtInt(S.commonAvgBet)}</div>
+      </div>
+    </div>
+  `);
+}
+
 function setWhalesFilter(enableWhales) {
   showWhales = enableWhales;
   d3.select("#btn-whales-off").classed("active", !showWhales);
   d3.select("#btn-whales-on").classed("active", showWhales);
+  updateWhaleDetailBox();
   drawMirrorChart();
   drawCumulative();
+  drawTiersChart();
 }
 
 function populateOverviewCards() {
@@ -498,7 +662,7 @@ function drawMirrorChart() {
       activeBinFilter = d.id;
       activePattern = "all";
       brushSelectedUsernames = null;
-      showScreen("players");
+      showScreen("players", true);
     });
   }
 
@@ -677,11 +841,14 @@ function drawTiersChart() {
     const negOutliers = t.players.filter(p => p.balance < -OUTLIER_CUT).sort((a, b) => a.balance - b.balance);
     const posOutliers = t.players.filter(p => p.balance > OUTLIER_CUT).sort((a, b) => b.balance - a.balance);
     const coreMean = core.length ? core.reduce((s, p) => s + p.balance, 0) / core.length : 0;
+    const allMean = t.players.length ? t.players.reduce((s, p) => s + p.balance, 0) / t.players.length : 0;
     const losingPct = t.players.length ? (t.players.filter(p => p.balance < 0).length / t.players.length) * 100 : 0;
     return {
       label: t.label,
+      totalCount: t.players.length,
       coreCount: core.length,
       coreMean,
+      allMean,
       losingPct,
       negOutliers,
       posOutliers,
@@ -689,6 +856,77 @@ function drawTiersChart() {
       topPos: posOutliers[0] || null
     };
   });
+
+  if (showWhales) {
+    d3.select("#fig3-title").html(`<span class="fig-tri">&#9660;</span> Fig. 3 - Saldo Médio Total por Frequência (Com Baleias nas Barras)`);
+    d3.select("#fig3-desc").text(`Inclui todas as ${fmtInt(allPlayers.length)} contas — incluindo baleias e outliers extremos somados diretamente às barras (em bits).`);
+    d3.select("#fig3-legend").html(`
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--win);"></span> Saldo médio positivo (puxado por baleias)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> Saldo médio negativo</span>
+    `);
+
+    const mAll = { top: 24, right: 64, bottom: 38, left: 108 };
+    const yAll = d3.scaleBand().domain(tierData.map(d => d.label)).range([mAll.top, height - mAll.bottom]).padding(0.32);
+    const minM = Math.min(-2000, d3.min(tierData, d => d.allMean) || -5000);
+    const maxM = Math.max(2000, d3.max(tierData, d => d.allMean) || 5000);
+    const xAll = d3.scaleLinear().domain([minM * 1.28, maxM * 1.28]).range([mAll.left, width - mAll.right]);
+
+    svg.selectAll("line.grid-line").data(xAll.ticks(5)).join("line")
+      .attr("class", "grid-line")
+      .attr("x1", d => xAll(d)).attr("x2", d => xAll(d))
+      .attr("y1", mAll.top).attr("y2", height - mAll.bottom);
+
+    svg.append("line")
+      .attr("x1", xAll(0)).attr("x2", xAll(0))
+      .attr("y1", mAll.top).attr("y2", height - mAll.bottom)
+      .attr("stroke", pal.navy).attr("stroke-dasharray", "4,3").attr("stroke-width", 1.4);
+
+    svg.append("g").attr("class", "axis").attr("transform", `translate(${mAll.left},0)`)
+      .call(d3.axisLeft(yAll).tickSize(0).tickPadding(8))
+      .selectAll("text").style("font-size", "11px").style("font-weight", "700").style("fill", pal.navy);
+
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${height - mAll.bottom})`)
+      .call(d3.axisBottom(xAll).ticks(5).tickFormat(d => d === 0 ? "0" : fmtBitsAxis(d)).tickSize(3).tickPadding(5))
+      .call(g => g.select(".domain").remove());
+
+    svg.selectAll("rect.tier-all-bar")
+      .data(tierData)
+      .join("rect")
+      .attr("x", d => Math.min(xAll(0), xAll(d.allMean)))
+      .attr("y", d => yAll(d.label))
+      .attr("width", d => Math.max(4, Math.abs(xAll(d.allMean) - xAll(0))))
+      .attr("height", yAll.bandwidth())
+      .attr("fill", d => (d.allMean < 0 ? pal.loss : pal.win))
+      .attr("rx", 3)
+      .on("mousemove", (event, d) => {
+        showTooltip(
+          `<div class="tt-title">${d.label} · Todas as Contas (${fmtInt(d.totalCount)})</div>`
+          + `Saldo médio (com baleias): <strong style="color:${d.allMean < 0 ? pal.lossTooltip : pal.winTooltip};">${fmtBits(d.allMean)}</strong><br>`
+          + `Sem outliers (98% comuns): <strong>${fmtBits(d.coreMean)}</strong><br>`
+          + `Contas no prejuízo: <strong>${fmtDec(d.losingPct, 1)}%</strong>`,
+          event
+        );
+      })
+      .on("mouseleave", hideTooltip);
+
+    svg.selectAll("text.all-val")
+      .data(tierData)
+      .join("text")
+      .attr("y", d => yAll(d.label) + yAll.bandwidth() / 2 + 4)
+      .attr("x", d => (d.allMean >= 0 ? xAll(d.allMean) + 6 : xAll(d.allMean) - 6))
+      .attr("text-anchor", d => (d.allMean >= 0 ? "start" : "end"))
+      .attr("font-size", "10.8px").attr("font-weight", "700").attr("fill", pal.navy)
+      .text(d => fmtBitsShort(d.allMean));
+    return;
+  }
+
+  d3.select("#fig3-title").html(`<span class="fig-tri">&#9660;</span> Fig. 3 - Saldo da Maioria vs. Outliers Reais (Bolinhas)`);
+  d3.select("#fig3-desc").text(`Barras mostram a média em bits dos 98% comuns (|saldo| ≤ 100k); bolinhas mostram todos os outliers (> 100k) com valor real — clique para abrir o Raio-X`);
+  d3.select("#fig3-legend").html(`
+    <span class="legend-item"><span class="legend-swatch" style="background:var(--loss);"></span> Média comum negativa</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--loss);"></span> Outlier negativo (&lt; −100k)</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--win);"></span> Outlier positivo (&gt; +100k)</span>
+  `);
 
   // 3 zonas horizontais no mesmo gráfico:
   // [Outliers Negativos: 108..198] // [Média Comum: 212..392] // [Outliers Positivos: 406..544]
@@ -958,7 +1196,7 @@ function drawActivityCountChart(players) {
     .on("click", (_e, d) => {
       resetFiltersAndBrush(true);
       d3.select("#filter-min-games").property("value", d.key);
-      showScreen("players");
+      showScreen("players", true);
     });
 
   groups.append("rect")
@@ -983,12 +1221,12 @@ function drawPatternCountChart(players) {
   container.html("");
 
   const patterns = [
-    { key: "ultrasafe", label: "Saída < 1,30× (Conserv.)", count: players.filter(p => p.isUltraSafe).length, risk: false },
-    { key: "tilt", label: "Escalada / Tilt (≥ 5×)", count: players.filter(p => p.isTilt).length, risk: true },
-    { key: "giveback", label: "Devolveu Todo o Lucro", count: players.filter(p => p.isGiveback).length, risk: true },
-    { key: "trap", label: "Falsa Segurança (≥50% vit.)", count: players.filter(p => p.isFalseSafety).length, risk: true },
-    { key: "chaser", label: "Loss Chasing (≥ 50% pós-perda)", count: players.filter(p => p.isLossChaser).length, risk: true },
-    { key: "whales", label: "Aposta Gigante (> 50k bits)", count: players.filter(p => p.hasWhale).length, risk: false }
+    { key: "ultrasafe", label: "Conservador (< 1,30×)", count: players.filter(p => p.isUltraSafe).length, cat: "safe" },
+    { key: "tilt", label: "Escalada / Tilt (≥ 5×)", count: players.filter(p => p.isTilt).length, cat: "risk" },
+    { key: "giveback", label: "Devolveu Todo o Lucro", count: players.filter(p => p.isGiveback).length, cat: "risk" },
+    { key: "trap", label: "Falsa Segurança (≥50% vit.)", count: players.filter(p => p.isFalseSafety).length, cat: "risk" },
+    { key: "chaser", label: "Loss Chasing (≥50% pós-perda)", count: players.filter(p => p.isLossChaser).length, cat: "risk" },
+    { key: "whales", label: "Baleia (Aposta > 50k bits)", count: players.filter(p => p.hasWhale).length, cat: "whale" }
   ];
 
   const pal = getPalette();
@@ -1019,7 +1257,7 @@ function drawPatternCountChart(players) {
     .attr("x", margin.left).attr("y", d => y(d.label))
     .attr("width", d => Math.max(3, x(d.count) - margin.left))
     .attr("height", y.bandwidth())
-    .attr("fill", d => (d.risk ? pal.loss : pal.navy))
+    .attr("fill", d => (d.cat === "risk" ? pal.loss : d.cat === "whale" ? pal.chase : pal.win))
     .attr("rx", 3)
     .style("cursor", "pointer")
     .on("mousemove", (event, d) => {
@@ -1038,7 +1276,7 @@ function drawPatternCountChart(players) {
       } else {
         activePattern = d.key;
       }
-      showScreen("players");
+      showScreen("players", true);
     });
 
   svg.selectAll("text.pat-val")
@@ -1060,6 +1298,7 @@ function populateRankingTables(players) {
     tr.append("td").html(`<strong>${p.username}</strong>`);
     tr.append("td").attr("class", "num").text(fmtInt(p.games));
     tr.append("td").attr("class", `num ${p.balance < 0 ? "text-loss" : "text-win"}`).text(fmtBitsShort(p.balance));
+    tr.append("td").attr("class", "num").html(`<button type="button" class="rank-select-btn" aria-label="Ver Raio-X de ${p.username}">Ver &rarr;</button>`);
   });
 
   // Top 8 Maior Volume Apostado
@@ -1071,6 +1310,7 @@ function populateRankingTables(players) {
     tr.append("td").html(`<strong>${p.username}</strong>`);
     tr.append("td").attr("class", "num").text(fmtBitsShort(p.totalBet).replace("+", ""));
     tr.append("td").attr("class", `num ${p.balance < 0 ? "text-loss" : "text-win"}`).text(fmtBitsShort(p.balance));
+    tr.append("td").attr("class", "num").html(`<button type="button" class="rank-select-btn" aria-label="Ver Raio-X de ${p.username}">Ver &rarr;</button>`);
   });
 
   // Top 4 Maiores Vencedores + Top 4 Maiores Perdedores
@@ -1083,6 +1323,7 @@ function populateRankingTables(players) {
     tr.append("td").html(`<strong>${p.username}</strong>`);
     tr.append("td").attr("class", "num").text(fmtInt(p.games));
     tr.append("td").attr("class", `num ${p.balance < 0 ? "text-loss" : "text-win"}`).text(fmtBitsShort(p.balance));
+    tr.append("td").attr("class", "num").html(`<button type="button" class="rank-select-btn" aria-label="Ver Raio-X de ${p.username}">Ver &rarr;</button>`);
   });
 }
 
@@ -1411,9 +1652,15 @@ function drawScatter() {
     "Moderado": d3.symbolCircle,
     "Ocasional": d3.symbolSquare
   };
+
+  // Gradiente contínuo Verde (lucro) <-> Vermelho (prejuízo) conforme a intensidade do resultado
+  const lossGrad = d3.interpolateRgb("#f87171", "#991b1b");
+  const winGrad = d3.interpolateRgb("#4ade80", "#14532d");
   const outcomeColor = (d, soft = false) => {
-    if (d.balance < 0) return soft ? pal.lossSoft : pal.loss;
-    if (d.balance > 0) return soft ? pal.winSoft : pal.win;
+    const metric = isRoi ? Math.min(1, Math.abs(d.roi) / 100) : Math.min(1, Math.log10(1 + Math.abs(d.balance) / 250) / 4.2);
+    const t = soft ? Math.max(0.15, metric * 0.75) : Math.max(0.25, metric);
+    if (d.balance < 0) return lossGrad(t);
+    if (d.balance > 0) return winGrad(t);
     return pal.occasional;
   };
 
@@ -1539,68 +1786,6 @@ function updateTable(list) {
 }
 
 // ==========================================
-// COMPARAÇÃO DIRETA HEAD-TO-HEAD
-// ==========================================
-function setupComparisonSelectors() {
-  const select1 = d3.select("#select-comp-1");
-  const select2 = d3.select("#select-comp-2");
-  select1.html("");
-  select2.html("");
-
-  const notable = getNotablePlayers();
-  notable.forEach(p => {
-    const txt = `${p.username} (${fmtBitsShort(p.balance)} bits, ${p.games}j)`;
-    select1.append("option").attr("value", p.username).text(txt);
-    select2.append("option").attr("value", p.username).text(txt);
-  });
-
-  select1.property("value", "Alexy");
-  select2.property("value", notable.find(p => p.username === "maras") ? "maras" : (notable[1] ? notable[1].username : "Alexy"));
-  updateComparison();
-}
-
-function updateComparison() {
-  const user1 = d3.select("#select-comp-1").property("value") || "Alexy";
-  const user2 = d3.select("#select-comp-2").property("value") || "maras";
-  const p1 = DATA.playersRaw.find(p => p.username === user1) || DATA.playersRaw[0];
-  const p2 = DATA.playersRaw.find(p => p.username === user2) || DATA.playersRaw[1];
-  if (!p1 || !p2) return;
-
-  d3.select("#comp-head-p1").html(`<strong>${p1.username}</strong> (${p1.riskLevel}) <button class="btn-reset" style="padding:2px 7px; font-size:11px;" onclick="openProfile('${p1.username}')">Raio-X</button>`);
-  d3.select("#comp-head-p2").html(`<strong>${p2.username}</strong> (${p2.riskLevel}) <button class="btn-reset" style="padding:2px 7px; font-size:11px;" onclick="openProfile('${p2.username}')">Raio-X</button>`);
-
-  const tbody = d3.select("#compare-tbody");
-  tbody.html("");
-
-  function addRow(label, v1, v2, isLoss1 = false, isLoss2 = false) {
-    const tr = tbody.append("tr");
-    tr.append("td").html(`<strong>${label}</strong>`);
-    tr.append("td").attr("class", isLoss1 ? "text-loss" : "").html(v1);
-    tr.append("td").attr("class", isLoss2 ? "text-loss" : "").html(v2);
-  }
-
-  addRow("Rondas Disputadas", `${fmtInt(p1.games)} rondas`, `${fmtInt(p2.games)} rondas`);
-  addRow("Dinheiro Total Apostado", `${fmtInt(p1.totalBet)} bits`, `${fmtInt(p2.totalBet)} bits`);
-  addRow("Saldo Líquido", `${fmtBits(p1.balance)} (${fmtSignedDec(p1.roi, 1)}%)`, `${fmtBits(p2.balance)} (${fmtSignedDec(p2.roi, 1)}%)`, p1.balance < 0, p2.balance < 0);
-  addRow("Taxa de Vitória (%)", `${fmtDec(p1.winRate, 1)}% (${p1.wins}V / ${p1.losses}D)`, `${fmtDec(p2.winRate, 1)}% (${p2.wins}V / ${p2.losses}D)`);
-  addRow("Aposta Média / Máxima", `${fmtInt(p1.avgBet)} / ${fmtInt(p1.maxBet)} bits`, `${fmtInt(p2.avgBet)} / ${fmtInt(p2.maxBet)} bits`);
-
-  const lc1 = p1.totLoss > 0 ? `${fmtDec(p1.lcRate, 0)}% (${p1.upLoss}/${p1.totLoss})` : "Sem derrotas";
-  const lc2 = p2.totLoss > 0 ? `${fmtDec(p2.lcRate, 0)}% (${p2.upLoss}/${p2.totLoss})` : "Sem derrotas";
-  addRow("Subiu Aposta Após Perder", `${lc1} · média ${p1.chasePct > 0 ? "+" : ""}${fmtDec(p1.chasePct, 1)}%`, `${lc2} · média ${p2.chasePct > 0 ? "+" : ""}${fmtDec(p2.chasePct, 1)}%`, p1.chasePct > 50, p2.chasePct > 50);
-
-  const pal = getPalette();
-  function getEval(p) {
-    if (p.chasePct > 100 && p.balance < 0) return `<span style="color:${pal.loss}; font-weight:700;">Alerta Crítico:</span> Perseguição severa de perdas (+${fmtDec(p.chasePct, 1)}% após derrota).`;
-    if (p.winRate >= 50 && p.balance < 0) return `<span style="color:${pal.loss}; font-weight:700;">Falsa Segurança:</span> Ganhou ${fmtDec(p.winRate, 1)}% das rondas mas está no vermelho por derrotas grandes.`;
-    if (p.balance > 0) return `<span style="color:${pal.win}; font-weight:700;">Temporariamente Positivo:</span> Exposição contínua tende a reverter este ganho.`;
-    return `Prejuízo acumulado ao longo de ${p.games} jogadas.`;
-  }
-
-  addRow("Diagnóstico Familiar", getEval(p1), getEval(p2));
-}
-
-// ==========================================
 // ECRÃ 4: RAIO-X INDIVIDUAL DO JOGADOR
 // ==========================================
 function getNotablePlayers() {
@@ -1660,7 +1845,8 @@ function drawPlayerProfile(username) {
   if (!p) return;
 
   activeProfileUser = p.username;
-  d3.select("#btn-active-player").text(`Raio-X ativo: ${p.username}`);
+  d3.select("#btn-active-player").html(`Raio-X ativo: ${p.username} &rarr;`);
+  d3.select("#prof-search").property("value", p.username);
   d3.selectAll("#vis3-example-chips .example-chip").classed("is-active-chip", d => d.u === p.username);
 
   const games = DATA.gameHistories[p.username] || [];
@@ -1846,10 +2032,31 @@ function drawProfileGames(username) {
     .attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.navy)
     .text("Ganho/perda e saldo");
 
+  const zeroYBot = yBot(0);
+  const botAreaGen = d3.area().x(d => x(d.idx)).y0(zeroYBot).y1(d => yBot(d.cum));
+  const botDefs = gBot.append("defs");
+  botDefs.append("clipPath")
+    .attr("id", "prof-bot-clip-pos")
+    .append("rect")
+    .attr("x", 0).attr("y", 0)
+    .attr("width", w).attr("height", Math.max(0, zeroYBot));
+  botDefs.append("clipPath")
+    .attr("id", "prof-bot-clip-neg")
+    .append("rect")
+    .attr("x", 0).attr("y", zeroYBot)
+    .attr("width", w).attr("height", Math.max(0, botH - zeroYBot));
+
   gBot.append("path")
     .datum(visPlays)
+    .attr("clip-path", "url(#prof-bot-clip-pos)")
+    .attr("fill", pal.winArea)
+    .attr("d", botAreaGen);
+
+  gBot.append("path")
+    .datum(visPlays)
+    .attr("clip-path", "url(#prof-bot-clip-neg)")
     .attr("fill", pal.lossArea)
-    .attr("d", d3.area().x(d => x(d.idx)).y0(yBot(0)).y1(d => yBot(Math.min(0, d.cum))));
+    .attr("d", botAreaGen);
 
   gBot.selectAll("rect.pr-bar")
     .data(visPlays)
@@ -1861,7 +2068,7 @@ function drawProfileGames(username) {
     .attr("fill", d => (d.profit >= 0 ? pal.win : pal.loss))
     .attr("opacity", 0.68);
 
-  gBot.append("line").attr("x1", 0).attr("x2", w).attr("y1", yBot(0)).attr("y2", yBot(0))
+  gBot.append("line").attr("x1", 0).attr("x2", w).attr("y1", zeroYBot).attr("y2", zeroYBot)
     .attr("stroke", pal.navy).attr("stroke-width", 1.2);
 
   gBot.append("path")
@@ -1877,8 +2084,10 @@ function drawProfileGames(username) {
       .join("circle")
       .attr("cx", d => x(d.idx))
       .attr("cy", d => yBot(d.cum))
-      .attr("r", 2.6)
-      .attr("fill", pal.navy);
+      .attr("r", 2.8)
+      .attr("fill", d => (d.cum < 0 ? pal.loss : pal.win))
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 0.7);
   }
 
   const minPlay = visPlays.reduce((acc, d) => (d.cum < acc.cum ? d : acc), visPlays[0]);
@@ -2059,16 +2268,28 @@ function drawProfileCashedOut(username) {
     .call(d3.axisLeft(y).ticks(5).tickFormat(d => `${fmtDec(d, 1)}×`).tickSize(0).tickPadding(8))
     .call(g => g.select(".domain").remove());
 
+  // Linha bicolor nas vitórias: VERDE da base até ao CashedOut, VERMELHO do CashedOut até ao BustedAt
+  // Nas derrotas: linha inteira a VERMELHO tracejado
+  svg.selectAll("line.win-stem")
+    .data(games.filter(d => d.won && d.cashedOut !== null))
+    .join("line")
+    .attr("x1", d => x(d.idx) + x.bandwidth() / 2)
+    .attr("x2", d => x(d.idx) + x.bandwidth() / 2)
+    .attr("y1", y(yFloor))
+    .attr("y2", d => y(Math.min(maxMult, Math.max(yFloor, d.cashedOut))))
+    .attr("stroke", pal.win)
+    .attr("stroke-width", 2.4);
+
   svg.selectAll("line.bust-stem")
     .data(games)
     .join("line")
     .attr("x1", d => x(d.idx) + x.bandwidth() / 2)
     .attr("x2", d => x(d.idx) + x.bandwidth() / 2)
-    .attr("y1", y(yFloor))
+    .attr("y1", d => (d.won && d.cashedOut !== null ? y(Math.min(maxMult, Math.max(yFloor, d.cashedOut))) : y(yFloor)))
     .attr("y2", d => y(Math.min(maxMult, Math.max(yFloor, d.bustedAt))))
-    .attr("stroke", d => (d.won ? "#cbd5e1" : pal.lossArea))
-    .attr("stroke-width", 1.5)
-    .attr("stroke-dasharray", d => (d.won ? "none" : "2,2"));
+    .attr("stroke", pal.loss)
+    .attr("stroke-width", d => (d.won ? 1.8 : 2.0))
+    .attr("stroke-dasharray", d => (d.won ? "none" : "3,2"));
 
   svg.selectAll("circle.bust-dot")
     .data(games)
@@ -2120,13 +2341,51 @@ function openProfile(username) {
   activeProfileUser = match.username;
   zoomRange3 = null;
   d3.select("#select-player").property("value", match.username);
-  showScreen("profile");
+  d3.select("#prof-search").property("value", match.username);
+  showScreen("profile", true);
 }
 
 // ==========================================
-// NAVEGAÇÃO ENTRE OS 4 ECRÃS
+// NAVEGAÇÃO ENTRE OS 4 ECRÃS COM HISTÓRICO DE RETORNO
 // ==========================================
-function showScreen(screenId) {
+function updateBackNavBars() {
+  const prev = navHistory.length ? navHistory[navHistory.length - 1] : null;
+  const prevLabel = prev ? (SCREEN_LABELS[prev] || "página anterior") : null;
+
+  ["stats", "players"].forEach(sec => {
+    const bar = d3.select(`#back-nav-${sec}`);
+    if (currentScreen === sec && prev && prev !== sec) {
+      bar.style("display", "flex").html(`
+        <span>Veio de <strong>${prevLabel}</strong>.</span>
+        <button type="button" class="btn-secondary" onclick="goBackScreen()">&larr; Voltar para ${prevLabel}</button>
+      `);
+    } else {
+      bar.style("display", "none");
+    }
+  });
+
+  const profBtn = d3.select("#btn-profile-back");
+  if (!profBtn.empty()) {
+    profBtn.html(prev && prev !== "profile" ? `&larr; Voltar para ${prevLabel}` : `&larr; Voltar aos Padrões`);
+  }
+}
+
+function goBackScreen() {
+  if (navHistory.length > 0) {
+    const target = navHistory.pop();
+    showScreen(target, false, true);
+  } else {
+    showScreen("overview", false, true);
+  }
+}
+
+function showScreen(screenId, recordHistory = true, isGoingBack = false) {
+  if (!isGoingBack && recordHistory && currentScreen && currentScreen !== screenId) {
+    navHistory.push(currentScreen);
+    if (navHistory.length > 20) navHistory.shift();
+  }
+  currentScreen = screenId;
+
   d3.selectAll(".screen").classed("active", false);
   d3.select(`#screen-${screenId}`).classed("active", true);
 
@@ -2136,6 +2395,7 @@ function showScreen(screenId) {
   const pageMap = { overview: "01", stats: "02", players: "03", profile: "04" };
   d3.select("#header-page-num").text(pageMap[screenId] || "01");
   hideTooltip();
+  updateBackNavBars();
 
   if (screenId === "overview") {
     drawMirrorChart();
@@ -2202,6 +2462,6 @@ function initUI() {
   initExampleChips("vis2-example-chips");
   initExampleChips("vis3-example-chips");
   setupProfileDropdown();
-  setupComparisonSelectors();
-  showScreen("overview");
+  showScreen("overview", false);
+  openGameModal();
 }

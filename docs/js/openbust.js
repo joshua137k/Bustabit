@@ -111,6 +111,9 @@ function processBustabitData(rows) {
   let totalProfitSum = 0;
   let nonWhalesProfit = 0;
   let whaleBets = 0;
+  let whaleBetSum = 0;
+  let commonBetSum = 0;
+  let commonBetVals = [];
   let winsCount = 0;
   let lossesCount = 0;
 
@@ -127,8 +130,11 @@ function processBustabitData(rows) {
 
     if (r.bet > WHALE_THRESHOLD) {
       whaleBets++;
+      whaleBetSum += r.bet;
     } else {
       nonWhalesProfit += r.profit;
+      commonBetSum += r.bet;
+      commonBetVals.push(r.bet);
     }
 
     if (r.cashedOut !== null) {
@@ -385,6 +391,8 @@ function processBustabitData(rows) {
   let medCashout = calcMedian(coAll) || 1.2;
   let medWinRoi = calcMedian(winRois) || 20;
   let under150CashoutPct = coAll.length ? (coAll.filter(v => v < 1.5).length / coAll.length) * 100 : 0;
+  let commonMedianBet = calcMedian(commonBetVals) || 0;
+  let whalePlayersCount = allPlayers.filter(p => p.hasWhale).length;
 
   DATA.globalStats = {
     totalBets,
@@ -396,6 +404,12 @@ function processBustabitData(rows) {
     totalProfit: totalProfitSum,
     nonWhalesProfit,
     whaleBets,
+    whalePlayersCount,
+    whaleBetSum,
+    whaleVolumePct: totalBetSum ? (whaleBetSum / totalBetSum) * 100 : 0,
+    whaleAvgBet: whaleBets ? whaleBetSum / whaleBets : 0,
+    commonAvgBet: (totalBets - whaleBets) ? commonBetSum / (totalBets - whaleBets) : 0,
+    commonMedianBet,
     noWhaleBets: totalBets - whaleBets,
     whalePct: totalBets ? (whaleBets / totalBets) * 100 : 0,
     winRate: totalBets ? (winsCount / totalBets) * 100 : 0,
