@@ -1,8 +1,0 @@
-em vez de tirar o outlier colocar a bolinha dele e mostrar o valor real
-
-uma aba itermidia, com estatisca, para saber quantos jogadores fizeram mais
-
-filtros mais avançados para saber *padrões* (é o importante e legal)
-
-
-parte intermedia ainda ta muito complexa
