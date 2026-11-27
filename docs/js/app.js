@@ -258,107 +258,422 @@ const KPI_EXPLANATIONS = {
 };
 
 // ==========================================
-// GESTÃO DE MODAIS + MINI-SIMULADOR DO JOGO
+// GESTÃO DE MODAIS + SIMULADOR JOGÁVEL FIEL AO BUSTABIT
 // ==========================================
-function openSupportModal() { d3.select("#modal-support").classed("open", true); }
-function closeSupportModal() { d3.select("#modal-support").classed("open", false); }
-function openGameModal() {
-  d3.select("#modal-game").classed("open", true);
-  renderGameDemo("win");
+const SIM_START_BALANCE = 500;
+const SIM_GROWTH_K = 0.115; // m(t) = exp(0.115 * t)
+
+const simState = {
+  balance: SIM_START_BALANCE,
+  rounds: 0,
+  wins: 0,
+  history: [],
+  phase: "idle", // "idle" | "running" | "cashed_out" | "crashed"
+  bet: 50,
+  autoCashout: null,
+  bustedAt: 1.0,
+  cashoutMult: null,
+  cashoutT: null,
+  profit: 0,
+  startTs: 0,
+  lastTs: 0,
+  simElapsed: 0,
+  postCashoutRealTime: 0,
+  currentMult: 1.0,
+  points: [],
+  rafId: null
+};
+
+function sampleRealBust() {
+  const arr = DATA && DATA.bustedAtArray;
+  if (arr && arr.length > 0) {
+    const raw = arr[Math.floor(Math.random() * arr.length)];
+    return raw <= 1.0 ? 1.0 : Number(raw.toFixed(2));
+  }
+  if (Math.random() < 0.021) return 1.0;
+  return Math.max(1.01, Math.floor(99 / Math.max(0.0001, 1 - Math.random())) / 100);
 }
-function closeGameModal() { d3.select("#modal-game").classed("open", false); }
 
-function renderGameDemo(mode = "win") {
-  d3.selectAll(".demo-scenario-btn").classed("active", false);
-  d3.select(`.demo-scenario-btn[data-demo="${mode}"]`).classed("active", true);
+function stopSimRaf() {
+  if (simState.rafId !== null) {
+    cancelAnimationFrame(simState.rafId);
+    simState.rafId = null;
+  }
+}
 
+function updateSimHud() {
+  const pill = d3.select("#sim-balance-pill");
+  if (pill.empty()) return;
+  pill
+    .text(`Saldo: ${fmtInt(simState.balance)} ${unitBits(simState.balance)}`)
+    .classed("is-win", simState.balance > SIM_START_BALANCE)
+    .classed("is-loss", simState.balance < SIM_START_BALANCE);
+
+  const eurStr = fmtEurFromBits(simState.balance).replace("+", "");
+  d3.select("#sim-eur-equiv").text(`(≈ ${eurStr} em 2016)`);
+  d3.select("#sim-round-stats").html(
+    `Rondas: <strong>${fmtInt(simState.rounds)}</strong> · Vitórias: <strong>${fmtInt(simState.wins)}</strong>`
+  );
+
+  const betInput = document.getElementById("sim-bet-input");
+  const autoInput = document.getElementById("sim-auto-input");
+  const isBusy = simState.phase === "running" || simState.phase === "cashed_out";
+
+  if (betInput) {
+    betInput.max = Math.max(1, simState.balance);
+    betInput.disabled = isBusy;
+  }
+  if (autoInput) autoInput.disabled = isBusy;
+  d3.selectAll(".sim-quick-btns .sim-quick-btn").property("disabled", isBusy);
+
+  const btn = d3.select("#sim-action-btn");
+  if (simState.phase === "running") {
+    const livePayout = Math.round(simState.bet * simState.currentMult);
+    const liveGain = Math.max(0, livePayout - simState.bet);
+    btn
+      .classed("is-cashout", true)
+      .property("disabled", false)
+      .text(`RETIRAR AGORA (+${fmtInt(liveGain)} ${unitBits(liveGain)})`);
+  } else if (simState.phase === "cashed_out") {
+    btn
+      .classed("is-cashout", false)
+      .property("disabled", true)
+      .text(`Retiraste a ${fmtDec(simState.cashoutMult, 2)}× · A aguardar crash...`);
+  } else if (simState.balance <= 0) {
+    btn
+      .classed("is-cashout", false)
+      .property("disabled", false)
+      .text("Saldo a 0 — Repor 500 bits");
+  } else {
+    btn
+      .classed("is-cashout", false)
+      .property("disabled", false)
+      .text("Apostar e Jogar");
+  }
+
+  const histEl = d3.select("#sim-history");
+  if (!simState.history.length) {
+    histEl.html(`<span>Últimos crashes reais (amostrados das 42.152 rondas de <code>bustabit.csv</code>): —</span>`);
+  } else {
+    const chips = simState.history.slice(0, 10).map(h => {
+      const cls = h.won ? "win" : "loss";
+      const lbl = h.won ? `${fmtDec(h.bust, 2)}× (saíste ${fmtDec(h.co, 2)}×)` : `${fmtDec(h.bust, 2)}×`;
+      return `<span class="sim-hist-chip ${cls}">${lbl}</span>`;
+    }).join("");
+    histEl.html(`<span>Últimas rondas:</span> ${chips}`);
+  }
+}
+
+function drawSimSvg() {
   const container = d3.select("#demo-game-svg");
+  if (container.empty()) return;
   container.html("");
-  const pal = getPalette();
 
+  const pal = getPalette();
   const width = 580;
-  const height = 165;
-  const margin = { top: 20, right: 24, bottom: 28, left: 48 };
+  const height = 185;
+  const margin = { top: 20, right: 24, bottom: 26, left: 52 };
   const w = width - margin.left - margin.right;
   const h = height - margin.top - margin.bottom;
 
   const svg = container.append("svg").attr("viewBox", [0, 0, width, height]);
   const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
 
-  const scenarios = {
-    win: {
-      bust: 1.85,
-      cashout: 1.25,
-      maxT: 6.5,
-      caption: `<strong style="color:${pal.win};">Vitória (+25 bits):</strong> Apostou <strong>100 bits</strong> e carregou para sair a <strong>1,25×</strong> antes de o jogo rebentar a 1,85×. Ganhou <strong>+25 bits</strong> (≈ +0,02 € em 2016).`
-    },
-    loss: {
-      bust: 1.12,
-      cashout: null,
-      target: 1.50,
-      maxT: 6.5,
-      caption: `<strong style="color:${pal.loss};">Derrota (−100 bits):</strong> Apostou <strong>100 bits</strong> à espera de chegar a 1,50×, mas o jogo cortou de surpresa a <strong>1,12×</strong>. Perdeu toda a aposta (<strong>−100 bits</strong>) — <strong>apagou 4 vitórias de +25 bits de uma só vez</strong>.`
-    },
-    instant: {
-      bust: 1.00,
-      cashout: null,
-      maxT: 6.5,
-      caption: `<strong style="color:${pal.loss};">Corte Instantâneo a 1,00× (−100 bits):</strong> O jogo rebentou logo no arranque (acontece em <strong>889 rondas reais = 2,1%</strong>). É matematicamente impossível retirar a tempo; perde logo <strong>100% da aposta</strong>.`
-    }
-  };
-  const sc = scenarios[mode] || scenarios.win;
-  d3.select("#demo-game-caption").html(sc.caption);
+  const maxT = Math.max(6, simState.simElapsed * 1.15);
+  const maxM = Math.max(2.2, simState.currentMult * 1.2);
 
-  const x = d3.scaleLinear().domain([0, sc.maxT]).range([0, w]);
-  const y = d3.scaleLinear().domain([1.0, 2.2]).range([h, 0]);
+  const x = d3.scaleLinear().domain([0, maxT]).range([0, w]);
+  const y = d3.scaleLinear().domain([1.0, maxM]).range([h, 0]);
 
-  g.append("g").attr("class", "grid").call(d3.axisLeft(y).tickValues([1.0, 1.25, 1.5, 2.0]).tickSize(-w).tickFormat(""));
-  g.append("g").attr("class", "axis").call(d3.axisLeft(y).tickValues([1.0, 1.25, 1.5, 2.0]).tickFormat(v => `${fmtDec(v, 2)}×`).tickSize(0).tickPadding(6)).call(sel => sel.select(".domain").remove());
-  g.append("g").attr("class", "axis").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickFormat(v => `${v}s`).tickSize(0).tickPadding(6));
+  g.append("g").attr("class", "grid").call(d3.axisLeft(y).ticks(4).tickSize(-w).tickFormat(""));
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(4).tickFormat(v => `${fmtDec(v, 2)}×`).tickSize(0).tickPadding(6)).call(sel => sel.select(".domain").remove());
+  g.append("g").attr("class", "axis").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickFormat(v => `${fmtDec(v, 0)}s`).tickSize(0).tickPadding(6));
 
-  // Curva exponencial m(t) = exp(0.115 * t)
-  const tForMult = (m) => (m <= 1.0 ? 0 : Math.log(m) / 0.115);
-  const tBust = tForMult(sc.bust);
-  const pts = [];
-  const steps = 40;
-  for (let i = 0; i <= steps; i++) {
-    const t = (tBust * i) / steps;
-    pts.push({ t, m: Math.exp(0.115 * t) });
+  if (simState.autoCashout && simState.autoCashout > 1 && simState.autoCashout <= maxM) {
+    g.append("line")
+      .attr("x1", 0).attr("x2", w)
+      .attr("y1", y(simState.autoCashout)).attr("y2", y(simState.autoCashout))
+      .attr("stroke", pal.win).attr("stroke-dasharray", "4,4").attr("stroke-width", 1.2);
+    g.append("text")
+      .attr("x", w - 4).attr("y", y(simState.autoCashout) - 4)
+      .attr("text-anchor", "end").attr("font-size", 10).attr("font-weight", 700).attr("fill", pal.win)
+      .text(`Auto-retirar: ${fmtDec(simState.autoCashout, 2)}×`);
   }
 
-  const lineGen = d3.line().x(d => x(d.t)).y(d => y(d.m));
+  const pts = simState.points;
+  if (pts.length >= 2) {
+    const lineGen = d3.line().x(d => x(d.t)).y(d => y(d.m));
+    if (simState.cashoutT !== null) {
+      const winPts = pts.filter(p => p.t <= simState.cashoutT);
+      if (!winPts.length || winPts[winPts.length - 1].t < simState.cashoutT) {
+        winPts.push({ t: simState.cashoutT, m: simState.cashoutMult });
+      }
+      const afterPts = [{ t: simState.cashoutT, m: simState.cashoutMult }, ...pts.filter(p => p.t > simState.cashoutT)];
 
-  if (mode === "win") {
-    const tCo = tForMult(sc.cashout);
-    const ptsWin = [];
-    for (let i = 0; i <= 25; i++) {
-      const t = (tCo * i) / 25;
-      ptsWin.push({ t, m: Math.exp(0.115 * t) });
+      g.append("path").datum(winPts).attr("fill", "none").attr("stroke", pal.win).attr("stroke-width", 3).attr("d", lineGen);
+      if (afterPts.length >= 2) {
+        g.append("path").datum(afterPts).attr("fill", "none").attr("stroke", pal.loss).attr("stroke-width", 2.2).attr("stroke-dasharray", "5,4").attr("d", lineGen);
+      }
+      g.append("circle")
+        .attr("cx", x(simState.cashoutT)).attr("cy", y(simState.cashoutMult))
+        .attr("r", 6).attr("fill", pal.win).attr("stroke", "#ffffff").attr("stroke-width", 2);
+    } else {
+      const strokeCol = simState.phase === "crashed" ? pal.loss : pal.win;
+      const areaCol = simState.phase === "crashed" ? pal.lossArea : pal.winArea;
+      const areaGen = d3.area().x(d => x(d.t)).y0(h).y1(d => y(d.m));
+      g.append("path").datum(pts).attr("fill", areaCol).attr("d", areaGen);
+      g.append("path").datum(pts).attr("fill", "none").attr("stroke", strokeCol).attr("stroke-width", 3).attr("d", lineGen);
     }
-    const ptsAfter = [];
-    for (let i = 0; i <= 25; i++) {
-      const t = tCo + ((tBust - tCo) * i) / 25;
-      ptsAfter.push({ t, m: Math.exp(0.115 * t) });
-    }
-    g.append("path").datum(ptsWin).attr("fill", "none").attr("stroke", pal.win).attr("stroke-width", 3).attr("d", lineGen);
-    g.append("path").datum(ptsAfter).attr("fill", "none").attr("stroke", pal.loss).attr("stroke-width", 2.2).attr("stroke-dasharray", "5,4").attr("d", lineGen);
 
-    g.append("circle").attr("cx", x(tCo)).attr("cy", y(sc.cashout)).attr("r", 6).attr("fill", pal.win).attr("stroke", "#ffffff").attr("stroke-width", 2);
-    g.append("text").attr("x", x(tCo) + 8).attr("y", y(sc.cashout) + 14).attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.win).text("Retirou a 1,25× (+25 bits)");
+    const lastPt = pts[pts.length - 1];
+    g.append("circle")
+      .attr("cx", x(lastPt.t)).attr("cy", y(lastPt.m))
+      .attr("r", simState.phase === "running" ? 5 : 6.2)
+      .attr("fill", simState.phase === "running" ? pal.win : pal.loss)
+      .attr("stroke", "#ffffff").attr("stroke-width", 2);
+  } else if (simState.phase === "crashed" && simState.bustedAt <= 1.0) {
+    g.append("circle")
+      .attr("cx", x(0)).attr("cy", y(1.0))
+      .attr("r", 7).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 2);
+  }
+}
 
-    g.append("circle").attr("cx", x(tBust)).attr("cy", y(sc.bust)).attr("r", 5.5).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 1.8);
-    g.append("text").attr("x", x(tBust) - 6).attr("y", y(sc.bust) - 8).attr("text-anchor", "end").attr("font-size", 10.5).attr("font-weight", 700).attr("fill", pal.loss).text("Rebentou a 1,85×");
-  } else if (mode === "loss") {
-    g.append("line").attr("x1", 0).attr("x2", w).attr("y1", y(sc.target)).attr("y2", y(sc.target)).attr("stroke", pal.muted).attr("stroke-dasharray", "4,4");
-    g.append("text").attr("x", w - 4).attr("y", y(sc.target) - 5).attr("text-anchor", "end").attr("font-size", 10.5).attr("font-weight", 700).attr("fill", pal.muted).text("Objetivo do jogador: 1,50×");
+function setSimBetQuick(kind, val) {
+  const input = document.getElementById("sim-bet-input");
+  if (!input || simState.phase === "running" || simState.phase === "cashed_out") return;
+  const maxB = Math.max(1, simState.balance);
+  let next = Number(input.value) || 50;
+  if (kind === "fixed") next = Math.min(val, maxB);
+  else if (kind === "double") next = Math.min(Math.max(1, next * 2), maxB);
+  else if (kind === "all") next = maxB;
+  input.value = Math.max(1, Math.floor(next));
+}
 
-    g.append("path").datum(pts).attr("fill", "none").attr("stroke", pal.loss).attr("stroke-width", 3).attr("d", lineGen);
-    g.append("circle").attr("cx", x(tBust)).attr("cy", y(sc.bust)).attr("r", 6.5).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 2);
-    g.append("text").attr("x", x(tBust) + 10).attr("y", y(sc.bust) - 4).attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.loss).text("CRASH a 1,12× → Perde −100 bits!");
+function resetBustabitSim() {
+  stopSimRaf();
+  simState.balance = SIM_START_BALANCE;
+  simState.rounds = 0;
+  simState.wins = 0;
+  simState.history = [];
+  simState.phase = "idle";
+  simState.bet = 50;
+  simState.autoCashout = null;
+  simState.bustedAt = 1.0;
+  simState.cashoutMult = null;
+  simState.cashoutT = null;
+  simState.simElapsed = 0;
+  simState.currentMult = 1.0;
+  simState.points = [];
+
+  const betInput = document.getElementById("sim-bet-input");
+  if (betInput) betInput.value = 50;
+
+  d3.select("#sim-mult-val").attr("class", "sim-mult-val").text("1,00×");
+  d3.select("#sim-mult-sub").text("Pronto — escolhe a aposta e clica em «Apostar e Jogar»");
+  d3.select("#demo-game-caption").html(
+    `Começa com <strong>500 bits</strong> (≈ 0,36 € em 2016). Cada ponto de crash é sorteado diretamente das <strong>42.152 rondas reais</strong> de <code>bustabit.csv</code>.`
+  );
+  updateSimHud();
+  drawSimSvg();
+}
+
+function cashOutSim(forcedMult = null) {
+  if (simState.phase !== "running") return;
+  const pal = getPalette();
+  const co = forcedMult !== null ? forcedMult : Number(simState.currentMult.toFixed(2));
+  simState.cashoutMult = Math.max(1.01, Math.min(co, simState.bustedAt));
+  simState.cashoutT = Math.log(simState.cashoutMult) / SIM_GROWTH_K;
+
+  const payout = Math.round(simState.bet * simState.cashoutMult);
+  const gain = payout - simState.bet;
+  simState.profit = gain;
+  simState.balance += payout;
+  simState.phase = "cashed_out";
+  simState.postCashoutRealTime = 0;
+
+  d3.select("#sim-mult-sub").html(
+    `<span style="color:${pal.win};">Retiraste a ${fmtDec(simState.cashoutMult, 2)}× (+${fmtInt(gain)} bits)! A ver onde rebenta...</span>`
+  );
+  d3.select("#demo-game-caption").html(
+    `<strong style="color:${pal.win};">Boa saída (+${fmtInt(gain)} bits)!</strong> Apostaste <strong>${fmtInt(simState.bet)} bits</strong> e retiraste a <strong>${fmtDec(simState.cashoutMult, 2)}×</strong>. O gráfico continua até ao crash real desta ronda.`
+  );
+  updateSimHud();
+}
+
+function finishSimRound() {
+  stopSimRaf();
+  const pal = getPalette();
+  const didWin = simState.phase === "cashed_out";
+  const bust = simState.bustedAt;
+  const tBust = bust <= 1.0 ? 0 : Math.log(bust) / SIM_GROWTH_K;
+
+  simState.currentMult = bust;
+  simState.simElapsed = tBust;
+  if (bust > 1.0 && (!simState.points.length || simState.points[simState.points.length - 1].m < bust)) {
+    simState.points.push({ t: tBust, m: bust });
+  }
+
+  simState.rounds += 1;
+  if (didWin) simState.wins += 1;
+  simState.history.unshift({ bust, won: didWin, co: simState.cashoutMult });
+  if (simState.history.length > 12) simState.history.pop();
+
+  if (didWin) {
+    simState.phase = "idle";
+    d3.select("#sim-mult-val").attr("class", "sim-mult-val is-crashed").text(`CRASH ${fmtDec(bust, 2)}×`);
+    d3.select("#sim-mult-sub").html(
+      `<span style="color:${pal.win};">Ganhaste +${fmtInt(simState.profit)} bits (saíste a ${fmtDec(simState.cashoutMult, 2)}× antes do crash a ${fmtDec(bust, 2)}×)</span>`
+    );
+    d3.select("#demo-game-caption").html(
+      `<strong style="color:${pal.win};">Vitória (+${fmtInt(simState.profit)} bits):</strong> Retiraste a <strong>${fmtDec(simState.cashoutMult, 2)}×</strong> e a ronda real rebentou a <strong>${fmtDec(bust, 2)}×</strong>. Saldo atual: <strong>${fmtInt(simState.balance)} bits</strong>.`
+    );
   } else {
-    g.append("circle").attr("cx", x(0)).attr("cy", y(1.0)).attr("r", 7).attr("fill", pal.loss).attr("stroke", "#ffffff").attr("stroke-width", 2);
-    g.append("text").attr("x", x(0) + 14).attr("y", y(1.0) - 8).attr("font-size", 11.5).attr("font-weight", 700).attr("fill", pal.loss).text("CRASH INSTANTÂNEO a 1,00× → Perde −100 bits logo no arranque!");
+    simState.phase = "crashed";
+    simState.profit = -simState.bet;
+    d3.select("#sim-mult-val").attr("class", "sim-mult-val is-crashed").text(`REBENTOU ${fmtDec(bust, 2)}×`);
+    d3.select("#sim-mult-sub").html(
+      `<span style="color:${pal.loss};">Perdeste −${fmtInt(simState.bet)} ${unitBits(simState.bet)} (100% da aposta)</span>`
+    );
+    const instantMsg = bust <= 1.0
+      ? ` <strong>Corte instantâneo logo a 1,00×!</strong> (acontece em 2,1% das rondas reais — impossível retirar a tempo).`
+      : ` Não retiraste antes do corte — uma única derrota apaga várias vitórias pequenas.`;
+    const zeroMsg = simState.balance <= 0 ? ` <strong>Ficaste a 0 bits!</strong> Clica em «Repor 500 bits» para testar outra vez.` : "";
+    d3.select("#demo-game-caption").html(
+      `<strong style="color:${pal.loss};">Derrota (−${fmtInt(simState.bet)} bits):</strong> O jogo rebentou a <strong>${fmtDec(bust, 2)}×</strong>.${instantMsg}${zeroMsg}`
+    );
   }
+
+  const betInput = document.getElementById("sim-bet-input");
+  if (betInput && simState.balance > 0 && Number(betInput.value) > simState.balance) {
+    betInput.value = simState.balance;
+  }
+
+  updateSimHud();
+  drawSimSvg();
+}
+
+function simTick(ts) {
+  if (!simState.startTs) {
+    simState.startTs = ts;
+    simState.lastTs = ts;
+  }
+  const realDt = Math.min(0.1, (ts - simState.lastTs) / 1000);
+  simState.lastTs = ts;
+
+  const speed = simState.phase === "cashed_out" ? 4.5 : 1.0;
+  simState.simElapsed += realDt * speed;
+  if (simState.phase === "cashed_out") {
+    simState.postCashoutRealTime += realDt;
+  }
+
+  const nextMult = Math.exp(SIM_GROWTH_K * simState.simElapsed);
+
+  if (simState.phase === "running" && simState.autoCashout && nextMult >= simState.autoCashout && simState.autoCashout <= simState.bustedAt) {
+    simState.currentMult = simState.autoCashout;
+    simState.points.push({ t: Math.log(simState.autoCashout) / SIM_GROWTH_K, m: simState.autoCashout });
+    cashOutSim(simState.autoCashout);
+  }
+
+  if (nextMult >= simState.bustedAt || (simState.phase === "cashed_out" && simState.postCashoutRealTime >= 2.2)) {
+    finishSimRound();
+    return;
+  }
+
+  simState.currentMult = nextMult;
+  simState.points.push({ t: simState.simElapsed, m: nextMult });
+
+  d3.select("#sim-mult-val")
+    .attr("class", `sim-mult-val ${simState.phase === "running" ? "is-running" : ""}`)
+    .text(`${fmtDec(nextMult, 2)}×`);
+
+  if (simState.phase === "running") {
+    const liveGain = Math.max(0, Math.round(simState.bet * nextMult) - simState.bet);
+    d3.select("#sim-action-btn").text(`RETIRAR AGORA (+${fmtInt(liveGain)} ${unitBits(liveGain)})`);
+  }
+
+  drawSimSvg();
+  simState.rafId = requestAnimationFrame(simTick);
+}
+
+function startSimRound() {
+  if (simState.balance <= 0) {
+    resetBustabitSim();
+    return;
+  }
+  const betInput = document.getElementById("sim-bet-input");
+  const autoInput = document.getElementById("sim-auto-input");
+  let bet = Math.floor(Number(betInput ? betInput.value : 50));
+  if (!Number.isFinite(bet) || bet < 1) bet = 1;
+  if (bet > simState.balance) bet = simState.balance;
+  if (betInput) betInput.value = bet;
+
+  let autoCo = autoInput && autoInput.value.trim() !== "" ? Number(autoInput.value.replace(",", ".")) : null;
+  if (autoCo !== null && (!Number.isFinite(autoCo) || autoCo < 1.01)) autoCo = null;
+
+  stopSimRaf();
+  simState.bet = bet;
+  simState.autoCashout = autoCo;
+  simState.balance -= bet;
+  simState.bustedAt = sampleRealBust();
+  simState.cashoutMult = null;
+  simState.cashoutT = null;
+  simState.profit = 0;
+  simState.startTs = 0;
+  simState.lastTs = 0;
+  simState.simElapsed = 0;
+  simState.postCashoutRealTime = 0;
+  simState.currentMult = 1.0;
+  simState.points = [{ t: 0, m: 1.0 }];
+
+  if (simState.bustedAt <= 1.0) {
+    simState.phase = "running";
+    finishSimRound();
+    return;
+  }
+
+  simState.phase = "running";
+  d3.select("#sim-mult-val").attr("class", "sim-mult-val is-running").text("1,00×");
+  d3.select("#sim-mult-sub").text(`Aposta ativa: ${fmtInt(bet)} bits · Clica em «RETIRAR AGORA» antes do crash!`);
+  d3.select("#demo-game-caption").html(
+    `Ronda a decorrer com <strong>${fmtInt(bet)} bits</strong> em jogo. Quanto mais esperares, maior o prémio — mas pode rebentar a qualquer décima de segundo!`
+  );
+
+  updateSimHud();
+  drawSimSvg();
+  simState.rafId = requestAnimationFrame(simTick);
+}
+
+function handleSimAction() {
+  if (simState.phase === "running") {
+    cashOutSim();
+  } else if (simState.phase === "cashed_out") {
+    return;
+  } else {
+    startSimRound();
+  }
+}
+
+function openSupportModal() { d3.select("#modal-support").classed("open", true); }
+function closeSupportModal() { d3.select("#modal-support").classed("open", false); }
+function openGameModal() {
+  d3.select("#modal-game").classed("open", true);
+  updateSimHud();
+  drawSimSvg();
+}
+function closeGameModal() {
+  stopSimRaf();
+  if (simState.phase === "running") {
+    simState.balance += simState.bet;
+    simState.phase = "idle";
+    simState.points = [];
+    simState.currentMult = 1.0;
+  } else if (simState.phase === "cashed_out") {
+    simState.rounds += 1;
+    simState.wins += 1;
+    simState.history.unshift({ bust: simState.bustedAt, won: true, co: simState.cashoutMult });
+    simState.phase = "idle";
+  }
+  d3.select("#modal-game").classed("open", false);
 }
 
 function openKpiModal(key) {
@@ -375,7 +690,11 @@ function closeKpiModal() { d3.select("#modal-kpi").classed("open", false); }
 
 function closeModalOnBackdrop(event, modalId) {
   if (event.target && event.target.id === modalId) {
-    d3.select("#" + modalId).classed("open", false);
+    if (modalId === "modal-game") {
+      closeGameModal();
+    } else {
+      d3.select("#" + modalId).classed("open", false);
+    }
   }
 }
 

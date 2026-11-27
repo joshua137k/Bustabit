@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bustabit · Diagnóstico Empírico e Apoio Familiar</title>
-  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
   <script src="js/vendor/d3.v7.min.js"></script>
 </head>
 <body>
@@ -853,16 +853,53 @@
         <p><strong>1. A Mecânica:</strong> Em cada ronda, o jogador aposta um valor em <strong>bits</strong> e vê um multiplicador subir a partir de <strong>1,00×</strong> até o jogo rebentar (<em>Crash</em>) num momento imprevisível. Se retirar antes do corte ganha; se não retirar a tempo perde <strong>100% da aposta</strong>.</p>
 
         <div class="demo-game-box">
-          <div class="demo-game-head">
-            <strong style="font-size:13px; color:var(--navy);">Simulação prática (aposta de 100 bits):</strong>
-            <div class="demo-scenario-btns">
-              <button type="button" class="demo-scenario-btn active" data-demo="win" onclick="renderGameDemo('win')">1. Vitória (+25 bits)</button>
-              <button type="button" class="demo-scenario-btn" data-demo="loss" onclick="renderGameDemo('loss')">2. Derrota (−100 bits)</button>
-              <button type="button" class="demo-scenario-btn" data-demo="instant" onclick="renderGameDemo('instant')">3. Corte a 1,00×</button>
+          <div class="sim-hud">
+            <div class="sim-hud-stats">
+              <span id="sim-balance-pill" class="sim-balance-pill">Saldo: 500 bits</span>
+              <span id="sim-eur-equiv" style="font-weight:600; color:var(--muted);">(≈ 0,36 € em 2016)</span>
+              <span id="sim-round-stats">Rondas: <strong>0</strong> · Vitórias: <strong>0</strong></span>
             </div>
+            <button type="button" id="sim-reset-btn" class="sim-quick-btn" onclick="resetBustabitSim()">Repor 500 bits</button>
           </div>
-          <div id="demo-game-svg" class="svg-wrap"></div>
-          <div id="demo-game-caption" class="demo-game-caption"></div>
+
+          <div class="sim-stage">
+            <div class="sim-mult-overlay">
+              <div id="sim-mult-val" class="sim-mult-val">1,00×</div>
+              <div id="sim-mult-sub" class="sim-mult-sub">Pronto — escolhe a aposta e clica em «Apostar e Jogar»</div>
+            </div>
+            <div id="demo-game-svg" class="svg-wrap"></div>
+          </div>
+
+          <div class="sim-controls">
+            <div class="sim-inputs">
+              <div class="sim-field">
+                <label for="sim-bet-input">Aposta (bits)</label>
+                <input id="sim-bet-input" type="number" min="1" max="500" step="1" value="50" />
+              </div>
+              <div class="sim-field">
+                <label for="sim-auto-input">Auto-retirar (×)</label>
+                <input id="sim-auto-input" type="number" min="1.01" max="1000" step="0.1" placeholder="Manual" />
+              </div>
+              <div class="sim-quick-btns" aria-label="Atalhos de aposta">
+                <button type="button" class="sim-quick-btn" onclick="setSimBetQuick('fixed', 25)">25</button>
+                <button type="button" class="sim-quick-btn" onclick="setSimBetQuick('fixed', 50)">50</button>
+                <button type="button" class="sim-quick-btn" onclick="setSimBetQuick('fixed', 100)">100</button>
+                <button type="button" class="sim-quick-btn" onclick="setSimBetQuick('double')">2×</button>
+                <button type="button" class="sim-quick-btn" onclick="setSimBetQuick('all')">Tudo</button>
+              </div>
+            </div>
+
+            <button type="button" id="sim-action-btn" class="sim-action-btn" onclick="handleSimAction()">
+              Apostar e Jogar
+            </button>
+          </div>
+
+          <div id="sim-history" class="sim-history-row">
+            <span>Últimos crashes reais (amostrados das 42.152 rondas de <code>bustabit.csv</code>): —</span>
+          </div>
+          <div id="demo-game-caption" class="demo-game-caption">
+            Experimente jogar algumas rondas com os <strong>500 bits iniciais</strong>: cada ponto de crash é sorteado diretamente das <strong>42.152 rondas reais</strong> do dataset (incluindo os 2,1% de cortes instantâneos a 1,00×).
+          </div>
         </div>
 
         <p><strong>2. Quanto valem os «bits» em Euros (€)?</strong> No Bustabit, <code>1.000.000 bits = 1 Bitcoin (BTC)</code>. No período destes dados reais (Outubro–Dezembro de 2016), o preço médio do Bitcoin era cerca de <strong>720 €</strong> — ou seja, <strong>1.000 bits ≈ 0,72 €</strong> (cerca de <strong>1.389 bits ≈ 1 €</strong>). Assim, uma perda de <strong>−1,47M bits</strong> (caso <em>Alexy</em>) representou cerca de <strong>−1.055 €</strong> na altura.</p>
@@ -895,6 +932,6 @@
 
   <div id="tooltip" role="status" aria-live="polite"></div>
   <script src="js/openbust.js?v=8"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>
