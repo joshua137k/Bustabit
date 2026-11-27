@@ -1587,34 +1587,6 @@ function drawScatter() {
     .attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700).attr("fill", pal.navy)
     .text(isRoi ? "Retorno médio sobre o apostado (% linear)" : "Saldo líquido real (bits)");
 
-  if (isWinRateX) {
-    const all50 = plotData.filter(p => p.winRate >= 50);
-    const all50Loss = all50.filter(p => p.balance < 0);
-    const act50 = plotData.filter(p => p.games >= 20 && p.winRate >= 50);
-    const act50Loss = act50.filter(p => p.balance < 0);
-    const pctTrap = act50.length ? (act50Loss.length / act50.length) * 100 : 0;
-
-    const qBoxW = 266;
-    const qBoxH = 52;
-    const qBoxY = isRoi ? 6 : h - qBoxH - 6;
-    const qBox = g.append("g")
-      .attr("transform", `translate(${w - qBoxW - 6},${qBoxY})`)
-      .style("pointer-events", "none");
-    qBox.append("rect")
-      .attr("width", qBoxW).attr("height", qBoxH).attr("rx", 5)
-      .attr("fill", pal.lossBg).attr("fill-opacity", 0.94).attr("stroke", pal.loss).attr("stroke-width", 1);
-    qBox.append("text").attr("x", 9).attr("y", 14).attr("font-size", 9.3).attr("font-weight", 700).attr("fill", pal.loss)
-      .text("QUADRANTE «FALSA SEGURANÇA»");
-    qBox.append("text").attr("x", 9).attr("y", 29).attr("font-size", 9.5).attr("font-weight", 700).attr("fill", pal.navy)
-      .text(all50.length
-        ? `Total ≥50% vit.: ${fmtInt(all50Loss.length)}/${fmtInt(all50.length)} perdem`
-        : "Sem contas ≥50% vit. neste filtro");
-    qBox.append("text").attr("x", 9).attr("y", 43).attr("font-size", 9.2).attr("font-weight", 600).attr("fill", pal.muted)
-      .text(act50.length
-        ? `Habituais (≥20j): ${fmtInt(act50Loss.length)}/${fmtInt(act50.length)} (${fmtDec(pctTrap, 1)}%) perdem`
-        : "Habituais (≥20j): 0 neste filtro");
-  }
-
   // Brush 2D
   const brush = d3.brush()
     .extent([[0, 0], [w, h]])
@@ -1694,6 +1666,35 @@ function drawScatter() {
     activeSel.attr("opacity", d => (!hasBrush || brushSelectedUsernames.has(d.username) ? 0.85 : 0.08));
   }
   updateBrushVisuals();
+
+  // Caixa do Quadrante «Falsa Segurança» desenhada por cima dos pontos e sempre no quadrante inferior direito (prejuízo)
+  if (isWinRateX) {
+    const all50 = plotData.filter(p => p.winRate >= 50);
+    const all50Loss = all50.filter(p => p.balance < 0);
+    const act50 = plotData.filter(p => p.games >= 20 && p.winRate >= 50);
+    const act50Loss = act50.filter(p => p.balance < 0);
+    const pctTrap = act50.length ? (act50Loss.length / act50.length) * 100 : 0;
+
+    const qBoxW = 266;
+    const qBoxH = 52;
+    const qBoxY = h - qBoxH - 6;
+    const qBox = g.append("g")
+      .attr("transform", `translate(${w - qBoxW - 6},${qBoxY})`)
+      .style("pointer-events", "none");
+    qBox.append("rect")
+      .attr("width", qBoxW).attr("height", qBoxH).attr("rx", 5)
+      .attr("fill", pal.lossBg).attr("fill-opacity", 0.96).attr("stroke", pal.loss).attr("stroke-width", 1.1);
+    qBox.append("text").attr("x", 9).attr("y", 14).attr("font-size", 9.3).attr("font-weight", 700).attr("fill", pal.loss)
+      .text("QUADRANTE «FALSA SEGURANÇA»");
+    qBox.append("text").attr("x", 9).attr("y", 29).attr("font-size", 9.5).attr("font-weight", 700).attr("fill", pal.navy)
+      .text(all50.length
+        ? `Total ≥50% vit.: ${fmtInt(all50Loss.length)}/${fmtInt(all50.length)} perdem`
+        : "Sem contas ≥50% vit. neste filtro");
+    qBox.append("text").attr("x", 9).attr("y", 43).attr("font-size", 9.2).attr("font-weight", 600).attr("fill", pal.muted)
+      .text(act50.length
+        ? `Habituais (≥20j): ${fmtInt(act50Loss.length)}/${fmtInt(act50.length)} (${fmtDec(pctTrap, 1)}%) perdem`
+        : "Habituais (≥20j): 0 neste filtro");
+  }
 
   // Callouts nos exemplos-chave (symlog) OU bolinhas destacadas de outliers na vista linear
   if (viewMode === "wr-symlog") {
